@@ -82,7 +82,7 @@ jobs:
           fi
       - name: Build the Cloudflare Pages site
         if: steps.cloudflare.outputs.ok == 'true'
-        run: ./tg web --build --allow-localized-bundle --base=/ --bundle="$(ls out/tinkerglass-*.zip)"
+        run: ./tg web --build --allow-localized-bundle --bundle="$(ls out/tinkerglass-*.zip)"
         env:
           VITE_TG_MOD_PROXY: ${{ vars.TG_MOD_PROXY_URL || 'https://api.tinkerglass.org' }}
           VITE_TG_REPO: ${{ github.server_url }}/${{ github.repository }}
