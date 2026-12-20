@@ -80,10 +80,13 @@
 
 <header class="top">
   <div class="wrap top-in">
-    <a class="brand" href={resolve("/")}>
+    <a class="brand" href={resolve("/")} aria-label="tinkerglass 中文镜像版，更适合中国宝宝体质">
       <!-- the two-lens mark of docs/images/mark.svg, in the theme's colours -->
       <svg viewBox="66 132 380 248" width="46" height="30" aria-hidden="true"><defs><linearGradient id="brand" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--accent)"/><stop offset="1" stop-color="var(--accent-2)"/></linearGradient></defs><circle cx="190" cy="256" r="104" fill="none" stroke="url(#brand)" stroke-width="40"/><circle cx="190" cy="256" r="38" fill="var(--accent)"/><circle cx="322" cy="256" r="104" fill="none" stroke="url(#brand)" stroke-width="40" opacity="0.45"/></svg>
-      tinkerglass
+      <span class="brand-text">
+        <span class="brand-name">tinkerglass <span class="brand-edition">中文镜像版</span></span>
+        <span class="brand-tagline">更适合中国宝宝体质</span>
+      </span>
     </a>
     <!-- the app is the centrepiece: always in the middle, the same on every page; it is lit
          while you are in it, and a green dot on its corner says the mods run (the dot is out of
@@ -175,6 +178,10 @@
   /* brand left, the app in the middle, the rest right: three columns, so nothing moves between pages */
   .top-in { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; padding-block: 12px; }
   .brand { display: inline-flex; gap: 10px; align-items: center; font-weight: 760; font-size: 19px; color: var(--ink); text-decoration: none; letter-spacing: -0.02em; justify-self: start; }
+  .brand-text { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; line-height: 1.12; }
+  .brand-name { white-space: nowrap; }
+  .brand-edition { display: inline-block; margin-left: 3px; padding: 2px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 720; letter-spacing: 0; vertical-align: 2px; }
+  .brand-tagline { color: var(--muted); font-size: 11.5px; font-weight: 600; letter-spacing: 0.04em; }
   nav { gap: 4px; justify-self: end; flex-wrap: nowrap; }
   nav a { color: var(--muted); text-decoration: none; font-weight: 600; padding: 8px 12px; border-radius: 8px; transition: background-color 0.15s, color 0.15s; }
   nav a:hover { color: var(--ink); background: var(--accent-soft); }
@@ -214,7 +221,8 @@
     .top-in { padding-block: 8px; gap: 8px; }
     /* touch targets: the brand and the nav links get the full 44 px row; the brand shrinks to its mark */
     .brand, nav a, .app { min-height: 44px; display: inline-flex; align-items: center; }
-    .brand { font-size: 0; gap: 0; }
+    .brand { gap: 0; }
+    .brand-text { display: none; }
     nav a { padding-inline: 10px; }
     .theme-btn { width: 44px; height: 44px; }
     .app { padding-inline: 18px; }
