@@ -80,14 +80,22 @@ jobs:
           if [ -n "$TOKEN" ] && [ -n "$ACCOUNT" ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; else
             echo "::notice::Cloudflare deploy skipped. Add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, or download the site artifact."
           fi
+      - name: Build the Cloudflare Pages site
+        if: steps.cloudflare.outputs.ok == 'true'
+        run: ./tg web --build --allow-localized-bundle --base=/ --bundle="$(ls out/tinkerglass-*.zip)"
+        env:
+          VITE_TG_MOD_PROXY: ${{ vars.TG_MOD_PROXY_URL || 'https://api.tinkerglass.org' }}
+          VITE_TG_REPO: ${{ github.server_url }}/${{ github.repository }}
+          VITE_TG_LOCALIZED_DEPLOY: "1"
       - if: steps.cloudflare.outputs.ok == 'true'
+        name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: host/web
           wranglerVersion: "4.171.0"
-          command: deploy --config wrangler.zh-cn.jsonc
+          command: pages deploy build --project-name=tinkerglass-cn --branch=main
   deploy-pages:
     needs: build
     runs-on: ubuntu-latest
