@@ -1,0 +1,15 @@
+{
+  "$comment": "Device paths and the DJI build used for media takeover, the setting used for display refresh, and the default USB Annex B endpoint.",
+  "raw_stream": {
+    "media": "/system/bin/dji_media_server",
+    "runcon": "/system/bin/runcon",
+    "env": "/system/bin/env",
+    "test_binder": "/system/bin/test_binder",
+    "media_prop": "dji.media_server",
+    "firmware_build": "10.00.67.17",
+    "real_view_config": "realview_wide.conf",
+    "rndis_ip": "192.168.60.2",
+    "library": "raw_stream.so",
+    "port": 9100
+  }
+}
