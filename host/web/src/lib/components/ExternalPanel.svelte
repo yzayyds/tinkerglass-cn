@@ -13,6 +13,7 @@
   import { app } from "#web/app.svelte.ts";
   import { installedPanelAsset, PanelHost, PanelPreferences, type PanelOperations } from "#web/panel-host.ts";
   import { panelDocument, panelHeight } from "#web/panel-frame.ts";
+  import { pluginPanelText } from "#web/zh-cn/plugin-text.ts";
   import { PANEL_THEME_MESSAGE } from "#web/theme.ts";
   import { theme } from "#web/theme.svelte.ts";
   import type { Manifest } from "#core/mod/manifest.ts";
@@ -91,7 +92,7 @@
       current();
       const bytes = downloaded.files.get(downloaded.entry);
       if (!bytes) throw new Error("release has no panel entry");
-      html = panelDocument(new TextDecoder("utf-8", { fatal: true }).decode(bytes), appCss, theme.mode);
+      html = panelDocument(new TextDecoder("utf-8", { fatal: true }).decode(bytes), appCss, theme.mode, pluginPanelText(mod.id));
       release = downloaded;
     } catch (e) {
       if (!destroyed && token === request) {

@@ -10,25 +10,10 @@
 
 #include "ui_internal.h"
 
-#ifdef TG_I18N_ZH
-typedef struct { const char *source, *target; } tg_zh_entry;
-#include "zh_cn_table.h"
+#include "zh_cn_lookup.h"
 
 /* Display-time lookup. State returned to tg ui and the CLI stays English. */
-const char *tg_ui_tr(const char *s) {
-    if (!s) return s;
-    int lo = 0, hi = (int)(TG_ZH_END - TG_ZH_TABLE) - 1;
-    while (lo <= hi) {
-        int mid = lo + (hi - lo) / 2;
-        int cmp = strcmp(s, TG_ZH_TABLE[mid].source);
-        if (!cmp) return TG_ZH_TABLE[mid].target;
-        if (cmp < 0) hi = mid - 1; else lo = mid + 1;
-    }
-    return s;
-}
-#else
-const char *tg_ui_tr(const char *s) { return s; }
-#endif
+const char *tg_ui_tr(const char *s) { return tg_zh_lookup(s); }
 
 /* ---- palette (the app's dark theme) ------------------------------------ */
 static const tg_palette ORIGINAL = { .color = {

@@ -8,7 +8,7 @@
   "build": { "bins": { "tinkerglass_settings": { "src": ["settings.c"], "use": ["ui"] } } },
   "assets": ["assets/settings-icon.rgba"],
   "menu": [
-    { "label": "tinkerglass", "subtitle": "已安装的插件：开关、设置、状态与日志", "icon": "assets/settings-icon.rgba",
+    { "label": "tinkerglass", "subtitle": "The installed mods: their switches, settings, status and logs", "icon": "assets/settings-icon.rgba",
       "run": "tinkerglass_settings", "priority": 100 }
   ]
 }

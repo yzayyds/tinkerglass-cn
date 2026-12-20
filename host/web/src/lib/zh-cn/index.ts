@@ -25,6 +25,11 @@ for (const dictionary of dictionaries) {
   }
 }
 
+/** Read-only snapshot for contexts whose DOM is in a sandboxed iframe. */
+export function allExactTranslations(): Record<string, string> {
+  return Object.fromEntries(exact);
+}
+
 const SKIP = [
   "script", "style", "noscript", "template", "pre", "code", "kbd", "samp",
   "textarea", ".xterm", "[contenteditable='true']", "[translate='no']", ".notranslate",

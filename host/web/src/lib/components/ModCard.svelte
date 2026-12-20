@@ -6,6 +6,7 @@
   import { safeModLink } from "#web/mod-catalog.ts";
   import type { InstalledMods } from "#core/mod/installed.ts";
   import { modSource } from "#core/mod/source.ts";
+  import { pluginText } from "#web/zh-cn/plugin-text.ts";
   import AvailableMod from "./AvailableMod.svelte";
   import ExternalPanel from "./ExternalPanel.svelte";
   import Icon, { type IconName } from "./Icon.svelte";
@@ -158,23 +159,23 @@
       {#each fields.filter(([, f]) => settingShown(manifest.config!, f, values)) as [key, f] (key)}
         <div class="field">
           {#if f.type === "bool"}
-            <label class="check"><input type="checkbox" id="{id}-{key}" checked={!!values[key]} onchange={(e) => edit(key, e.currentTarget.checked)} /> {f.label}</label>
+            <label class="check"><input type="checkbox" id="{id}-{key}" checked={!!values[key]} onchange={(e) => edit(key, e.currentTarget.checked)} /> {pluginText(id, f.label)}</label>
           {:else if f.type === "enum"}
-            <label class="small">{f.label}
+            <label class="small">{pluginText(id, f.label)}
               <select id="{id}-{key}" value={String(values[key] ?? f.default)} onchange={(e) => edit(key, e.currentTarget.value)}>
-                {#each f.options ?? [] as o (o)}<option>{o}</option>{/each}
+                {#each f.options ?? [] as o (o)}<option value={o}>{pluginText(id, o)}</option>{/each}
               </select></label>
           {:else if f.type === "int"}
-            <label class="small">{f.label} <span class="muted">{values[key] ?? f.default}{f.unit ?? ""}</span>
+            <label class="small">{pluginText(id, f.label)} <span class="muted">{values[key] ?? f.default}{f.unit ?? ""}</span>
               <input id="{id}-{key}" type="range" min={f.min ?? 0} max={f.max ?? 100} step={f.step ?? 1}
                 value={Number(values[key] ?? f.default)} oninput={(e) => edit(key, Number(e.currentTarget.value), false)}
                 onchange={(e) => edit(key, Number(e.currentTarget.value))} /></label>
           {:else}
-            <label class="small">{f.label}
+            <label class="small">{pluginText(id, f.label)}
               <input id="{id}-{key}" type={f.secret ? "password" : "text"} value={String(values[key] ?? f.default)} oninput={(e) => edit(key, e.currentTarget.value, false)}
                 onchange={(e) => edit(key, e.currentTarget.value)} /></label>
           {/if}
-          {#if f.help}<span class="small muted">{f.help}</span>{/if}
+          {#if f.help}<span class="small muted">{pluginText(id, f.help)}</span>{/if}
         </div>
       {/each}
 
@@ -193,7 +194,7 @@
   {#if !hasPanel && !loadingPanel && !legacyPanel && manifest?.data}
     <div class="stack tight">
       {#each Object.entries(manifest.data) as [key, slot] (key)}
-        <label class="small">{slot.label}
+        <label class="small">{pluginText(id, slot.label)}
           <input id="{id}-data-{key}" type="file" accept={slot.accept} onchange={(e) => upload(slot, e.currentTarget)} /></label>
       {/each}
     </div>

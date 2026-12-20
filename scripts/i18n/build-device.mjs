@@ -12,17 +12,57 @@ for (const name of ["ui", "app", "catalog"]) {
   const dictionary = read(`host/web/src/lib/zh-cn/${name}.json`).exact;
   for (const [source, target] of Object.entries(dictionary)) web.set(source.replace(/\s+/g, " ").trim(), target);
 }
+// Current official plugin checkouts contribute config labels, option labels and
+// the other fields the console draws. Long help text is web-only and stays out
+// of this table. A few generic words ("Original", "Light", "Snow") also occur
+// in the core UI, so explicit entries in the device file below win.
+for (const dictionary of Object.values(read("localization/plugins/zh-CN.json").mods))
+  for (const [source, target] of Object.entries(dictionary)) web.set(source.replace(/\s+/g, " ").trim(), target);
 const device = read("localization/device/zh-CN.json").exact;
 // Draw on a bounded set of strings (the console itself, selected plugins and
 // any web copies of the same literal) rather than embedding the whole website
 // dictionary in every device binary. Device-only overrides are always kept.
 const used = new Set(Object.keys(device));
-for (const file of ["device/lib/ui/draw.c", "device/core/settings/settings.c"]) {
-  const source = readFileSync(join(root, file), "utf8");
-  for (const match of source.matchAll(/"((?:\\.|[^"\\])*)"/g)) {
-    let value;
-    try { value = JSON.parse(JSON.stringify(JSON.parse(`"${match[1]}"`))); } catch { continue; }
-    if (web.has(value) || value in device) used.add(value);
+function collectLiterals(dir, include) {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, e.name);
+    if (e.isDirectory()) {
+      if (!["test", "tests", "node_modules", ".git", "engine", "web", "gen"].includes(e.name)) collectLiterals(path, include);
+      continue;
+    }
+    if (!/\.(?:c|h)$/.test(e.name) || (include && !include(path))) continue;
+    const source = readFileSync(path, "utf8");
+    for (const match of source.matchAll(/"((?:\\.|[^"\\])*)"/g)) {
+      let value;
+      try { value = JSON.parse(JSON.stringify(JSON.parse(`"${match[1]}"`))); } catch { continue; }
+      if (web.has(value) || value in device) used.add(value);
+    }
+  }
+}
+collectLiterals(join(root, "device"), (path) => /(?:draw\.c|settings\.c)$/.test(path));
+collectLiterals(join(root, "mods"), (path) => /mods[\\/](?:analog|bfconfig)[\\/]/.test(path));
+collectLiterals(join(root, "mods-external"), () => true);
+// Pull device-visible manifest fields from the current tracked and external
+// checkouts. Help paragraphs and web-only metadata are deliberately omitted.
+function addManifestStrings(modPath) {
+  const m = read(modPath);
+  const add = (s) => { if (typeof s === "string" && s) used.add(s.replace(/\s+/g, " ").trim()); };
+  add(m.name);
+  for (const e of m.menu ?? []) { add(e.label); add(e.subtitle); add(e.page_label); }
+  for (const k of ["idle", "hint", "footer"]) add(m.home?.[k]);
+  for (const l of m.home?.logs ?? []) add(l.label);
+  for (const k of ["idle", "hint"]) add(m.page?.[k]);
+  for (const f of Object.values(m.config ?? {})) { add(f.label); for (const o of f.options ?? []) add(o); }
+  for (const v of Object.values(m.data ?? {})) add(v.label);
+  for (const c of m.links?.companions ?? []) add(c.label);
+}
+for (const base of ["device/core", "mods", "mods-external"]) {
+  const dir = join(root, base);
+  let entries = [];
+  try { entries = readdirSync(dir, { withFileTypes: true }); } catch { continue; }
+  for (const e of entries) if (e.isDirectory()) {
+    const manifest = join(dir, e.name, "mod.json");
+    try { statSync(manifest); addManifestStrings(join(base, e.name, "mod.json")); } catch {}
   }
 }
 const merged = new Map();
@@ -55,15 +95,19 @@ for (const [, target] of entries) for (const character of target) if (character.
 // Localized device code can also compose a sentence with values in C; include
 // every non-ASCII character it literally uses, not only dictionary values.
 function sourceChars(dir) {
-  for (const name of readdirSync(dir)) {
+for (const name of readdirSync(dir)) {
     const path = join(dir, name);
     if (statSync(path).isDirectory()) { if (name !== "test") sourceChars(path); continue; }
     if (!/\.(?:c|h)$/.test(name)) continue;
-    for (const character of readFileSync(path, "utf8")) if (character.codePointAt(0) > 0x7f) characters.add(character);
+    for (const character of readFileSync(path, "utf8")) {
+      const cp = character.codePointAt(0);
+      if (cp >= 0x3000) characters.add(character);
+    }
   }
 }
 sourceChars(join(root, "device"));
 sourceChars(join(root, "mods"));
+sourceChars(join(root, "mods-external"));
 writeFileSync(join(root, "device/lib/ui/font/zh-chars.txt"),
   [...characters].sort((a, b) => a.codePointAt(0) - b.codePointAt(0)).join("") + "\n");
 console.log(`device table: ${entries.length} strings, ${characters.size} non-ASCII characters`);

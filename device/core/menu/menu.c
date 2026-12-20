@@ -48,6 +48,7 @@
 
 #include "tg.h"
 #include "tg_request.h"
+#include "../../lib/ui/zh_cn_lookup.h"
 
 TG_MOD("core.menu");
 
@@ -74,11 +75,22 @@ static add_item_fn g_add_item;
 static set_noi_fn g_set_noi;
 static postreload_fn g_postreload;
 static new_str_fn g_new_str;
+static new_str_fn g_new_str_utf8;
 static create_bmp_fn g_create_bmp;
 static lock_bmp_fn g_lock_bmp;
 static unlock_bmp_fn g_unlock_bmp;
 static new_obj_fn g_new_obj;
 static void *g_vmt_res_bmp;
+
+/* DJI's native menu reads EwNewStringAnsi as single-byte text. UTF-8 menu
+ * labels must go through the firmware's UTF-8 constructor; if it is not
+ * exported, keep the upstream English text rather than showing mojibake. */
+static void *menu_string(const char *s) {
+#ifdef TG_I18N_ZH
+    if (g_new_str_utf8) return g_new_str_utf8(tg_zh_lookup(s));
+#endif
+    return g_new_str(s);
+}
 
 typedef struct {
     char id[64], label[64], subtitle[96], icon[256], run[256];
@@ -401,8 +413,8 @@ static void inject(void *self, void *menudata, int add_stock) {
         if (tmpl[4]) memcpy(s->act_data, (void *)tmpl[4], 64);
         ((unsigned long *)s->act_data)[4] = (unsigned long)s;
         ((unsigned long *)s->act_data)[5] = (unsigned long)on_tap;
-        void *name = g_new_str(s->label);              /* EW GC frees them */
-        void *sub = s->subtitle[0] ? g_new_str(s->subtitle) : NULL;
+        void *name = menu_string(s->label);              /* EW GC frees them */
+        void *sub = s->subtitle[0] ? menu_string(s->subtitle) : NULL;
         if (sub) ((unsigned long *)s->act_data)[6] = (unsigned long)sub;
         int w = 0, h = 0;
         void *icon = s->icon[0] && load_icon(s->icon, &w, &h) ? make_icon(w, h, g_icon_buf) : make_icon(iw, ih, NULL);
@@ -457,6 +469,10 @@ int tg_mod_init(const tg_host *host) {
     g_postreload = (postreload_fn)dlsym(RTLD_DEFAULT, "MxBindableAbstractMenu_Postreload");
     g_set_noi = (set_noi_fn)dlsym(RTLD_DEFAULT, "CoreVerticalList_OnSetNoOfItems");
     g_new_str = (new_str_fn)dlsym(RTLD_DEFAULT, "EwNewStringAnsi");
+    g_new_str_utf8 = (new_str_fn)dlsym(RTLD_DEFAULT, "EwNewStringUtf8");
+#ifdef TG_I18N_ZH
+    if (!g_new_str_utf8) TG_LOG(H, TG_WARN, "EwNewStringUtf8 missing; native menu labels stay English");
+#endif
     g_create_bmp = (create_bmp_fn)dlsym(RTLD_DEFAULT, "EwCreateBitmap");
     g_lock_bmp = (lock_bmp_fn)dlsym(RTLD_DEFAULT, "EwLockBitmap");
     g_unlock_bmp = (unlock_bmp_fn)dlsym(RTLD_DEFAULT, "EwUnlockBitmap");

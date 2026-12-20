@@ -18,9 +18,9 @@ const API = 28;
 const ALLOWED_NEEDED = new Set(["libc.so", "libdl.so", "libm.so", "liblog.so"]);
 // code and assets on /vendor per version; tgd keeps the previous one too. fw 01.00.1600 has about
 // 84 MB free there, the bundled OSD font atlases are about 0.7 MB of this. The Chinese fork also
-// ships tg_ui's CJK glyph atlases (about 1.9 MB for the first plugin batch). Keep a guard: a full
-// English build used 3 MiB, the complete Chinese first batch is about 4 MB of code and assets.
-const BUDGET_BYTES = 6 * 1024 * 1024;
+// ships tg_ui's CJK glyph atlases (about 3.7 MB for the full catalog) and all official mods.
+// Keep a guard below the firmware's ~84 MB free space: the full Chinese test bundle is ~18 MB.
+const BUDGET_BYTES = 24 * 1024 * 1024;
 
 export interface BuildResult {
   version: string;
