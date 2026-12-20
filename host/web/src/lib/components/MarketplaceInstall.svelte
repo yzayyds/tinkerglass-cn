@@ -4,6 +4,7 @@
   import { resolve } from "$app/paths";
   import { app, localMods, type MarketplacePreview } from "#web/app.svelte.ts";
   import { fitsRamInstall } from "#core/plan.ts";
+  import { isCore } from "#core/mod/manifest.ts";
   import type { KnownMod } from "#core/mod/proxy.ts";
   import type { InstalledMods } from "#core/mod/installed.ts";
   import {
@@ -19,6 +20,7 @@
   import ExperimentalWarning from "./ExperimentalWarning.svelte";
   import ModReview from "./ModReview.svelte";
   import UsbClaimNote from "./UsbClaimNote.svelte";
+  import { localizedDeploy } from "#web/test-bundle.ts";
 
   let selectedMods = $state<KnownMod[]>([]);
   let selectedLocal = $state<string[]>([]);
@@ -34,12 +36,17 @@
   let snapshotError = $state("");
   const installed = $derived(snapshot?.mods ?? []);
   const locals = $derived(
-    localMods.map(({ id, directory }) => ({
-      id,
-      directory,
-      manifest: app.bundle?.meta.mods.find((mod) => mod.manifest.id === id)
-        ?.manifest,
-    })),
+    [
+      ...localMods.map(({ id, directory }) => ({
+        id,
+        directory,
+        manifest: app.bundle?.meta.mods.find((mod) => mod.manifest.id === id)
+          ?.manifest,
+      })),
+      ...(localizedDeploy ? (app.bundle?.meta.mods ?? []) : [])
+        .filter((mod) => !isCore(mod.manifest.id))
+        .map((mod) => ({ id: mod.manifest.id, directory: "", manifest: mod.manifest })),
+    ],
   );
   const selected = $derived(selectedMods.map(modSelectionKey));
   const selectedVariants = $derived(
@@ -64,7 +71,7 @@
   }
   onMount(() => {
     void loadInstalled();
-    if (localMods.length) void app.loadBundle().catch(() => {});
+    if (localMods.length || localizedDeploy) void app.loadBundle().catch(() => {});
   });
   onDestroy(() => {
     void app.releaseMarketplace();
@@ -193,6 +200,13 @@
     </p>
   </header>
 
+  {#if localizedDeploy}
+    <div class="note info zh-version-note" role="note">
+      <p><strong>选版本就是选语言：</strong>版本菜单里标 <strong>“已汉化（中文版）”</strong> 的版本会安装随本站发布的中文构建；标 <strong>“未汉化（英文原版）”</strong> 的版本会从官方市场下载英文原版。</p>
+      <p>默认勾选的是 13 个已完成汉化的版本。如果官方刚发布了还没汉化的新版，展开该插件的版本下拉框即可看到并选择它；这时装到的是英文原版。</p>
+    </div>
+  {/if}
+
   <section class="section" aria-labelledby="marketplace-heading">
     <div class="section-heading">
       <h3 id="marketplace-heading">Available mods</h3>
@@ -217,7 +231,8 @@
       />
     {:else}
       <ModCatalog
-        recommended={app.status?.installed ? [] : DEFAULT_MODS}
+        recommended={localizedDeploy || app.status?.installed ? [] : DEFAULT_MODS}
+        preselectLocalized={localizedDeploy}
         onselect={toggleMod}
         onversion={selectVersion}
         onkeep={keepVersion}

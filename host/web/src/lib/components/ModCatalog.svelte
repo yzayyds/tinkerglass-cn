@@ -36,6 +36,7 @@
   import Icon from "./Icon.svelte";
   import ChineseGuide from "./ChineseGuide.svelte";
   import { chineseLabels, pluginGuide, type ChineseState, type UserFit } from "#web/plugin-guide.ts";
+  import { localizedDeploy } from "#web/test-bundle.ts";
 
   type LocalMod = { id: string; directory: string; manifest?: Manifest };
   let {
@@ -54,6 +55,7 @@
     removed = [],
     onselectInstalled,
     recommended = [],
+    preselectLocalized = false,
   }: {
     onselect?: (mod: KnownMod, selected: boolean) => void;
     onversion?: (mod: KnownMod) => void;
@@ -70,6 +72,7 @@
     removed?: string[];
     onselectInstalled?: (id: string, selected: boolean) => void;
     recommended?: string[];
+    preselectLocalized?: boolean;
   } = $props();
   let mods = $state<CatalogMod[]>([]);
   const firmwareVersion = $derived(app.fw?.version ?? "");
@@ -374,6 +377,31 @@
         untrack(() => onselect(item.mod, false));
     }
   });
+  // For the Chinese deployment's first visit, start from the verified
+  // localized versions of the verified plugins (not the 4 upstream defaults).
+  const localizedPreselected = new Set<string>();
+  $effect(() => {
+    if (!preselectLocalized || loading || error) return;
+    if (onselect) for (const item of releaseItems) {
+      if (item.kind !== "remote" || item.mod.yanked !== undefined) continue;
+      if (pluginGuide(item.mod.id, item.mod.version)?.chinese !== "verified") continue;
+      const key = modSelectionKey(item.mod);
+      if (localizedPreselected.has(key)) continue;
+      localizedPreselected.add(key);
+      if (!untrack(() => itemSelected(item))) untrack(() => onselect(item.mod, false));
+    }
+    // A few localized plugins are not listed by the official catalog API
+    // (currently Clock dgalants_clock and StereoDoom). Keep them available as
+    // embedded local builds so the Chinese install page still offers them.
+    if (onselectLocal) for (const local of localMods) {
+      if (releaseItems.some((item) => item.mod.id === local.id)) continue;
+      if (pluginGuide(local.id, local.manifest?.version)?.chinese !== "verified") continue;
+      const key = `local:${local.id}`;
+      if (localizedPreselected.has(key)) continue;
+      localizedPreselected.add(key);
+      if (!selectedLocal.includes(local.id)) untrack(() => onselectLocal(local.id));
+    }
+  });
   function migration(
     item: ListedMod,
     isSelected: boolean,
@@ -631,15 +659,15 @@
       manifest={item.mod.manifest}
       local
       selected={localActive(item.mod.id)}
-      versions={versionOptions([], () => false, item.mod)}
+      versions={localizedDeploy && item.mod.manifest
+        ? [{ value: LOCAL_VERSION, label: `v${item.mod.manifest.version} · 已汉化（中文版）` }]
+        : versionOptions([], () => false, item.mod)}
       versionValue={LOCAL_VERSION}
       migration={migration(item, localActive(item.mod.id))}
-      detailHref={resolve(
+      detailHref={item.mod.directory ? resolve(
         "/mod/local/[[dir]]",
-        item.mod.directory
-          ? { dir: encodeURIComponent(item.mod.directory) }
-          : {},
-      )}
+        { dir: encodeURIComponent(item.mod.directory) },
+      ) : undefined}
       {disabled}
       onselect={onselectLocal
         ? () => toggleLocalItem(item.mod.id)
@@ -683,7 +711,8 @@
           installedReleaseKeys.has(
             `${item.mod.source.url}\0${item.mod.id}\0${modVariantKey(release)}`,
           ),
-        item.local,
+        localizedDeploy ? undefined : item.local,
+        (version) => pluginGuide(item.mod.id, version)?.chinese === "verified" ? "已汉化（中文版）" : "未汉化（英文原版）",
       )}
       versionValue={localSelected
         ? LOCAL_VERSION

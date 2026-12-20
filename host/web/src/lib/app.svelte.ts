@@ -35,7 +35,7 @@ import { BUNDLE_PATH, BUNDLE_SHA256, PREVIEW_PR, SOURCE } from "./site.ts";
 import { BUSY_LOCK } from "./update.svelte.ts";
 import { WebAdbDevice, grantedAdbDevice, sameUsbDevice } from "./webadb.ts";
 import { downloadBrowserMod, downloadSelectedMod, trustedMod } from "./mod-proxy.ts";
-import { fullBundleTest } from "./test-bundle.ts";
+import { fullBundleTest, localizedDeploy } from "./test-bundle.ts";
 
 export type MarketplacePreview = { snapshot: InstalledMods | null; prepared: MarketplacePlan; bootStart: boolean;
   downgrade: Update | null; localBuild: boolean; trustedIds: string[]; bundleRevision?: string };
@@ -426,7 +426,7 @@ class App {
     this.startHealth();
     if (!this.fw?.version && this.status?.build.current) this.setFw(firmwareInfo(firmwareFromBuild(this.status.build.current)));
     await this.loadBundle();
-    this.screen = fullBundleTest() ? "install" : this.status?.installed ? "overview" : "install";
+    this.screen = localizedDeploy ? "marketplace" : fullBundleTest() ? "install" : this.status?.installed ? "overview" : "install";
     return true;
   }
 
@@ -454,7 +454,7 @@ class App {
     // independent reads, at once (one ADB connection carries several shells)
     const [legacy] = await Promise.all([detectLegacy(dev), this.loadBundle()]);
     this.legacy = legacy;
-    this.screen = fullBundleTest() ? "install" : this.status?.installed ? "overview" : "install";
+    this.screen = localizedDeploy ? "marketplace" : fullBundleTest() ? "install" : this.status?.installed ? "overview" : "install";
   }
 
   refresh = async () => {
@@ -666,10 +666,13 @@ class App {
     return downgrade;
   }
 
-  async previewMarketplace(selections: MarketplaceModSelection[], remove: string[], files: File[] = [],
+  async previewMarketplace(selections: (MarketplaceModSelection & { version?: string })[], remove: string[], files: File[] = [],
     expected?: InstalledMods | null, localIds: string[] = []): Promise<MarketplacePreview> {
     const allowUntrusted = this.allowUntrusted;
-    if (new Set(localIds).size !== localIds.length || localIds.some((id) => !localModIds.includes(id)))
+    const embeddedLocalIds = new Set(localizedDeploy
+      ? (this.bundle?.meta.mods ?? []).filter((mod) => !isCore(mod.manifest.id)).map((mod) => mod.manifest.id)
+      : []);
+    if (new Set(localIds).size !== localIds.length || localIds.some((id) => !localModIds.includes(id) && !embeddedLocalIds.has(id)))
       throw new Error("local mods are only available from the local development server");
     await this.ensureGoggles();
     const goggles = this.g, link = this.link, dev = this.dev;
@@ -705,6 +708,19 @@ class App {
     };
     if (files.length && !allowUntrusted) throw new Error("mod ZIPs require the Developer setting for untrusted mods");
     const local = [];
+    // In the public Chinese deployment, the official catalog still supplies
+    // the version list and newer releases. A selection matching a plugin
+    // version shipped in this site's bundle installs that localized build;
+    // other selections download the official (English) release unchanged.
+    const officialSelections: MarketplaceModSelection[] = [];
+    for (const selection of selections) {
+      const localized = localizedDeploy && selection.version
+        ? bundle.meta.mods.find((mod) => !isCore(mod.manifest.id) &&
+            mod.manifest.id === selection.id && mod.manifest.version === selection.version)
+        : undefined;
+      if (localized) local.push(await localBuildRelease(bundle, localized));
+      else officialSelections.push(selection);
+    }
     for (const file of files) {
       if (file.size > device.limits.ram_bytes) throw new Error(`${file.name}: mod archive exceeds size limit`);
       const archive = new Uint8Array(await file.arrayBuffer());
@@ -717,14 +733,14 @@ class App {
     }
     const readLocal = (mod: InstalledMod) => {
       if (!snapshot) throw new Error("installed snapshot unavailable");
-      if (!allowUntrusted && !localModIds.includes(mod.id)) throw new Error(`${mod.id}: installed locally; uncheck it to remove it, select a marketplace release to replace it, or enable untrusted mods in Developer settings`);
+      if (!allowUntrusted && !localModIds.includes(mod.id) && !embeddedLocalIds.has(mod.id)) throw new Error(`${mod.id}: installed locally; uncheck it to remove it, select a marketplace release to replace it, or enable untrusted mods in Developer settings`);
       return this.localRelease(snapshot, mod);
     };
-    const prepared = await planMarketplace(platform, snapshot, selections, remove, this.fw?.version ?? null, exact, latest, local, readLocal);
+    const prepared = await planMarketplace(platform, snapshot, officialSelections, remove, this.fw?.version ?? null, exact, latest, local, readLocal);
     if (this.g !== goggles) throw new Error("goggles disconnected while preparing the preview");
     const bootStart = !!(await goggles.status())?.armed;
     if (this.g !== goggles) throw new Error("goggles disconnected while preparing the preview");
-    return { snapshot, prepared, bootStart, downgrade, localBuild: localIds.length > 0,
+    return { snapshot, prepared, bootStart, downgrade, localBuild: localIds.length > 0 && !localizedDeploy,
       trustedIds: [...trustedIds], bundleRevision };
   }
 

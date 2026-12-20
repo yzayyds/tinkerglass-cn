@@ -2,8 +2,10 @@
 // bundled all-plugin test installer even when other mods are already installed.
 // The marker lives only in this tab's sessionStorage; ordinary installs keep
 // their marketplace path unchanged.
+export const localizedDeploy = import.meta.env.VITE_TG_LOCALIZED_DEPLOY === "1";
+
 export function fullBundleTest(): boolean {
-  if (import.meta.env.VITE_TG_LOCALIZED_DEPLOY === "1") return true;
+  if (localizedDeploy) return true;
   if (typeof window === "undefined") return false;
   try {
     if (new URLSearchParams(location.search).has("fullbundle")) {
