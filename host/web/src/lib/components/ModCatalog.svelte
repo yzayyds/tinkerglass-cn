@@ -189,15 +189,23 @@
     ),
   );
   // one release per repository and mod ID
-  const releases = $derived(
-    loaded && !error
-      ? catalogReleases(choices, {
-          ...variants,
-          ...installedVariants,
-          ...selectedVariants,
-        })
-      : [],
-  );
+  const releases = $derived.by(() => {
+    if (!loaded || error) return [];
+    const listed = catalogReleases(choices, {
+      ...variants,
+      ...installedVariants,
+      ...selectedVariants,
+    });
+    if (!localizedDeploy) return listed;
+    // Do not offer an older official release beside the newer localized build
+    // of the same plugin (for example OverLap 0.4.0 beside localized 0.4.1).
+    return listed.filter((mod) => {
+      const local = localMods.find((item) => item.id === mod.id);
+      if (!local?.manifest) return true;
+      const guide = pluginGuide(mod.id, local.manifest.version);
+      return guide?.chinese !== "verified" || local.manifest.version === mod.version;
+    });
+  });
   const releaseItems = $derived(
     releases.map(
       (mod): ListedMod => ({
