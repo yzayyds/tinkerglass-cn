@@ -8,6 +8,7 @@
   import Icon from "./Icon.svelte";
   import { modIcon } from "#web/mod-icons.ts";
   import ModFacts from "./ModFacts.svelte";
+  import { pluginGuide, chineseLabels, fitLabels } from "#web/plugin-guide.ts";
   import VersionSelect from "./VersionSelect.svelte";
 
   let { id, manifest, version, source, tag, versions = [], versionValue = "", onversion, repositories = [], repository = "", onrepository, stars = null, downloads = null, attestations = null, trust, origin, replaces, migration, yanked, update, local = false, selected = false, disabled = false, onselect, detailHref, children }: {
@@ -46,6 +47,7 @@
 
   const icon = $derived(modIcon(id));
   const name = $derived(manifest?.name ?? id);
+  const guide = $derived(pluginGuide(id));
 </script>
 
 <article class="available" class:selected class:update={!!update}>
@@ -67,6 +69,7 @@
   </div>
 
   {#if manifest}
+    {#if guide}<div class="tg-guide"><span class="tg-guide-chip zh {guide.chinese}">{chineseLabels[guide.chinese]}</span><span class="tg-guide-chip fit {guide.fit}">{fitLabels[guide.fit]}</span></div>{/if}
     <p class="summary">{manifest.summary}</p>
     <div class="meta">
     {#if repositories.length > 1}<VersionSelect label="Repository" name="repository" options={repositories} value={repository} onchange={onrepository} {disabled} />{/if}
@@ -132,6 +135,13 @@
   h3 a { color: inherit; text-decoration: none; }
   h3 a:hover { color: var(--accent); text-decoration: underline; }
   .summary { color: var(--muted); line-height: 1.5; }
+  .tg-guide { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tg-guide-chip { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+  .tg-guide-chip.zh.verified { background: #e3f3dc; color: #2d6a22; }
+  .tg-guide-chip.zh.pending { background: #fff1cc; color: #7a5a00; }
+  .tg-guide-chip.fit.recommended { background: var(--accent-soft); color: var(--accent); }
+  .tg-guide-chip.fit.optional { background: var(--surface-2); color: var(--muted); }
+  .tg-guide-chip.fit.avoid { background: #fde2e1; color: #9b2c2c; }
   .byline { color: var(--muted); font-size: 13px; }
   .origin { color: var(--muted); font-size: 13px; }
   .origin.untrusted { color: var(--bad); }

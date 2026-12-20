@@ -35,6 +35,7 @@ import { BUNDLE_PATH, BUNDLE_SHA256, PREVIEW_PR, SOURCE } from "./site.ts";
 import { BUSY_LOCK } from "./update.svelte.ts";
 import { WebAdbDevice, grantedAdbDevice, sameUsbDevice } from "./webadb.ts";
 import { downloadBrowserMod, downloadSelectedMod, trustedMod } from "./mod-proxy.ts";
+import { fullBundleTest } from "./test-bundle.ts";
 
 export type MarketplacePreview = { snapshot: InstalledMods | null; prepared: MarketplacePlan; bootStart: boolean;
   downgrade: Update | null; localBuild: boolean; trustedIds: string[]; bundleRevision?: string };
@@ -425,7 +426,7 @@ class App {
     this.startHealth();
     if (!this.fw?.version && this.status?.build.current) this.setFw(firmwareInfo(firmwareFromBuild(this.status.build.current)));
     await this.loadBundle();
-    this.screen = this.status?.installed ? "overview" : "install";
+    this.screen = fullBundleTest() ? "install" : this.status?.installed ? "overview" : "install";
     return true;
   }
 
@@ -453,7 +454,7 @@ class App {
     // independent reads, at once (one ADB connection carries several shells)
     const [legacy] = await Promise.all([detectLegacy(dev), this.loadBundle()]);
     this.legacy = legacy;
-    this.screen = this.status?.installed ? "overview" : "install";
+    this.screen = fullBundleTest() ? "install" : this.status?.installed ? "overview" : "install";
   }
 
   refresh = async () => {
@@ -767,7 +768,7 @@ class App {
           throw new Error("boot start changed; preview the marketplace plan again");
         const selected = confirmed.prepared.plan.mods.filter((mod) => !isCore(mod.manifest.id)).map((mod) => mod.manifest.id);
         if (JSON.stringify(mods) !== JSON.stringify(selected)) throw new Error("selection changed; preview the plan again");
-      } else if (snapshot?.mods.length) {
+      } else if (snapshot?.mods.length && !fullBundleTest()) {
         throw new Error("installed mods require an explicit marketplace preview; open Add or remove mods");
       }
       const bundle = confirmed?.prepared.bundle ?? await this.loadBundle();

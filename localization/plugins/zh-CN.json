@@ -120,10 +120,14 @@
       "FREQUENCY": "频率",
       "OK TO TUNE": "按 OK 调谐",
       "SIGNAL": "信号",
-      "SIGNAL · %s": "信号 · %s"
+      "SIGNAL · %s": "信号 · %s",
+      "Connecting to Analog": "正在连接模拟图传",
+      "Disarm the aircraft before switching to Analog": "切换到模拟图传前请先解除飞行器解锁",
+      "ANALOG": "模拟",
+      "Select the channel in More > tinkerglass > Mods > Analog FPV": "请在“更多 → tinkerglass → 插件 → 模拟 FPV”中选择频道"
     },
     "background": {
-      "tinkerglass": "tinkerglass 原版",
+      "tinkerglass": "tinkerglass",
       "Shows at once. My picture: the one you upload in the app (DJI's while there is none).": "立即生效。“我的图片”是你在应用中上传的图片（没有上传时使用 DJI 图）。",
       "Any picture; it is scaled to 1920×1080 in the browser. Uploading chooses My picture as the background.": "任意图片；浏览器内会缩放到 1920×1080。上传后会自动选择“我的图片”作为背景。"
     },

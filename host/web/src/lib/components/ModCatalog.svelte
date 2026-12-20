@@ -34,6 +34,8 @@
   import ErrorNote from "./ErrorNote.svelte";
   import MultiSelect from "./MultiSelect.svelte";
   import Icon from "./Icon.svelte";
+  import ChineseGuide from "./ChineseGuide.svelte";
+  import { pluginGuide, type ChineseState, type UserFit } from "#web/plugin-guide.ts";
 
   type LocalMod = { id: string; directory: string; manifest?: Manifest };
   let {
@@ -84,6 +86,8 @@
   let origin = $state<("local" | "remote" | "installed" | "updates")[]>([]);
   let status = $state<ModMaturity[]>([]);
   let trust = $state<TrustRole[]>([]);
+  let chineseFilter = $state<"all" | ChineseState>("all");
+  let fitFilter = $state<"all" | UserFit>("all");
   let sort = $state<"name" | "stars" | "downloads" | "attestations" | "author">(
     "name",
   );
@@ -297,7 +301,9 @@
   const shownUntrusted = (item: ListedMod) =>
     isUntrustedItem(item) && !(item.kind === "remote" && item.local && localActive(item.mod.id));
   const visible = $derived(
-    filterMods(stateFiltered, query, "all", status, sort, "all", trust, shownUntrusted),
+    filterMods(stateFiltered, query, "all", status, sort, "all", trust, shownUntrusted)
+      .filter((item) => chineseFilter === "all" || pluginGuide(item.mod.id)?.chinese === chineseFilter)
+      .filter((item) => fitFilter === "all" || pluginGuide(item.mod.id)?.fit === fitFilter),
   );
   const trustedVisible = $derived(visible.filter((item) => !shownUntrusted(item)));
   const untrustedVisible = $derived(visible.filter(shownUntrusted));
@@ -328,7 +334,9 @@
     !!query.trim() ||
       origin.length > 0 ||
       status.length > 0 ||
-      trust.length > 0,
+      trust.length > 0 ||
+      chineseFilter !== "all" ||
+      fitFilter !== "all",
   );
   // a legacy or locally-installed mod (without Developer mode) starts out migrating to its marketplace release
   const preselected = new Set<string>();
@@ -435,6 +443,8 @@
     origin = [];
     status = [];
     trust = [];
+    chineseFilter = "all";
+    fitFilter = "all";
   }
 
   async function load() {
@@ -461,6 +471,8 @@
     if (revision) void load();
   });
 </script>
+
+<ChineseGuide />
 
 <p class="small muted">
   Each mod lives in its own repository. Only mods from the {TRUST_POLICY.org} organization
@@ -521,6 +533,23 @@
         Attestations
       </option>
       <option value="author">Author</option>
+    </select>
+  </label>
+  <label>
+    中文状态
+    <select bind:value={chineseFilter}>
+      <option value="all">全部</option>
+      <option value="verified">中文 · 已实测</option>
+      <option value="pending">中文 · 待验证</option>
+    </select>
+  </label>
+  <label>
+    安装建议
+    <select bind:value={fitFilter}>
+      <option value="all">全部</option>
+      <option value="recommended">推荐安装</option>
+      <option value="optional">非必要 · 按需</option>
+      <option value="avoid">普通用户不建议</option>
     </select>
   </label>
 </div>

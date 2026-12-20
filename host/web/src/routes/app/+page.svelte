@@ -9,6 +9,7 @@
   import MarketplaceInstall from "#web/components/MarketplaceInstall.svelte";
   import Overview from "#web/components/Overview.svelte";
   import Working from "#web/components/Working.svelte";
+  import { fullBundleTest } from "#web/test-bundle.ts";
 
   const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
   const webusb = typeof navigator !== "undefined" && "usb" in navigator && window.isSecureContext;
@@ -26,7 +27,7 @@
     void import("#web/demo.ts").then((m) => m.demo(new URLSearchParams(location.search).get("demo") ?? ""));
 
   afterNavigate((nav) => {
-    if (!demo && nav.to?.route.id === "/app" && app.status?.installed &&
+    if (!demo && !fullBundleTest() && nav.to?.route.id === "/app" && app.status?.installed &&
         (app.screen === "install" || app.screen === "marketplace")) {
       app.screen = "overview";
     }

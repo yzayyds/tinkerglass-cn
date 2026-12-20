@@ -12,6 +12,7 @@
   import { modIcon } from "#web/mod-icons.ts";
   import MarketplaceInstall from "./MarketplaceInstall.svelte";
   import ExperimentalWarning from "./ExperimentalWarning.svelte";
+  import { fullBundleTest } from "#web/test-bundle.ts";
 
   const preview = SOURCE === "preview";
 
@@ -19,7 +20,7 @@
     (app.bundle?.meta.mods ?? []).filter((m) =>
       !isCore(m.manifest.id) && (app.devMode || PREVIEW_PR !== undefined || !isAlpha(m.manifest))),
   );
-  let chosen = $state<string[]>(app.selection());
+  let chosen = $state<string[]>(fullBundleTest() ? mods.map((m) => m.manifest.id) : app.selection());
   /** What the chosen mods require (the install adds it whatever its box says): id → the name of a mod that needs it */
   const required = $derived.by(() => {
     const byId = new Map((app.bundle?.meta.mods ?? []).map((m) => [m.manifest.id, m.manifest]));
@@ -45,8 +46,8 @@
   const go = (ram: boolean) => app.install([...new Set([...chosen, ...required.keys()])], { ram });
 </script>
 
-{#if localModIds.length || app.status?.mods?.some((mod) => mod.kind !== "core") ||
-    (app.bundle && !app.bundle.meta.mods.some((mod) => !isCore(mod.manifest.id)))}
+{#if !fullBundleTest() && (localModIds.length || app.status?.mods?.some((mod) => mod.kind !== "core") ||
+    (app.bundle && !app.bundle.meta.mods.some((mod) => !isCore(mod.manifest.id))))}
   <MarketplaceInstall />
 {:else}
 <div class="stack">
@@ -128,7 +129,7 @@
       </button>
       {#if reinstall}<button class="ghost" onclick={() => { app.screen = "overview"; void goto(resolve("/app")); }} disabled={!!app.busy}>Cancel</button>{/if}
       <!-- not when installed (outside previews): a try would hide the installed mods until the next restart -->
-      {#if !reinstall || preview}<button class="big ghost" onclick={() => go(true)} disabled={blocked}>Just try it (until restart)</button>{/if}
+  {#if !reinstall || preview || fullBundleTest()}<button class="big ghost" onclick={() => go(true)} disabled={blocked}>Just try it (until restart)</button>{/if}
     </div>
     {/if}
     <p class="small muted">{selected - hidden} of {mods.length} selected. The display and menu services come with every install.</p>
