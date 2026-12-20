@@ -202,8 +202,10 @@
     return listed.filter((mod) => {
       const local = localMods.find((item) => item.id === mod.id);
       if (!local?.manifest) return true;
+      if (local.manifest.version === mod.version) return true;
       const guide = pluginGuide(mod.id, local.manifest.version);
-      return guide?.chinese !== "verified" || local.manifest.version === mod.version;
+      const installedLocal = installed.some((item) => item.id === mod.id && item.local);
+      return guide?.chinese !== "verified" || !installedLocal;
     });
   });
   const releaseItems = $derived(
@@ -233,10 +235,11 @@
       // a local checkout of a listed mod is one more version in that mod's dropdown
       ...localMods
         .filter((mod) => {
-          if (!remote.some((item) => item.id === mod.id)) return true;
-          const localVersion = mod.manifest?.version;
-          return localizedDeploy && localVersion !== undefined &&
-            !remote.some((item) => item.id === mod.id && item.version === localVersion);
+          const remoteHasId = remote.some((item) => item.id === mod.id);
+          if (!localizedDeploy) return !remoteHasId;
+          // Public Chinese site: do not add local-only extras to the official
+          // catalog. Keep only a localized plugin that is already installed.
+          return !remoteHasId && installed.some((item) => item.id === mod.id);
         })
         .map((mod): ListedMod => ({ kind: "local", mod })),
       ...(onselectInstalled
@@ -401,19 +404,19 @@
     for (const item of releaseItems) {
       if (item.kind !== "remote" || item.mod.yanked !== undefined) continue;
       const itemGuide = pluginGuide(item.mod.id, item.mod.version);
-      if (itemGuide?.chinese !== "verified" || itemGuide.fit === "avoid") continue;
+      if (itemGuide?.chinese !== "verified" || itemGuide.fit !== "recommended") continue;
       for (const id of requiredIds(item.mod.manifest)) if (!id.startsWith("core.")) presetDependencies.add(id);
     }
     for (const local of localMods) {
       if (releaseItems.some((item) => item.kind === "remote" && item.mod.id === local.id && item.mod.version === local.manifest?.version)) continue;
       const localGuide = pluginGuide(local.id, local.manifest?.version);
-      if (localGuide?.chinese !== "verified" || localGuide.fit === "avoid" || !local.manifest) continue;
+      if (localGuide?.chinese !== "verified" || localGuide.fit !== "recommended" || !local.manifest) continue;
       for (const id of requiredIds(local.manifest)) if (!id.startsWith("core.")) presetDependencies.add(id);
     }
     if (onselect) for (const item of releaseItems) {
       if (item.kind !== "remote" || item.mod.yanked !== undefined) continue;
       const itemGuide = pluginGuide(item.mod.id, item.mod.version);
-      if (itemGuide?.chinese !== "verified" || (itemGuide.fit === "avoid" && !presetDependencies.has(item.mod.id))) continue;
+      if (itemGuide?.chinese !== "verified" || (itemGuide.fit !== "recommended" && !presetDependencies.has(item.mod.id))) continue;
       const key = modSelectionKey(item.mod);
       if (localizedPreselected.has(key)) continue;
       localizedPreselected.add(key);
@@ -425,7 +428,7 @@
     if (onselectLocal) for (const local of localMods) {
       if (releaseItems.some((item) => item.kind === "remote" && item.mod.id === local.id && item.mod.version === local.manifest?.version)) continue;
       const localGuide = pluginGuide(local.id, local.manifest?.version);
-      if (localGuide?.chinese !== "verified" || (localGuide.fit === "avoid" && !presetDependencies.has(local.id))) continue;
+      if (localGuide?.chinese !== "verified" || (localGuide.fit !== "recommended" && !presetDependencies.has(local.id))) continue;
       const key = `local:${local.id}`;
       if (localizedPreselected.has(key)) continue;
       localizedPreselected.add(key);
