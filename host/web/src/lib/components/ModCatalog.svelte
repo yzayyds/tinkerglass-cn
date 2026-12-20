@@ -3,7 +3,7 @@
   import { resolve } from "$app/paths";
   import { app } from "#web/app.svelte.ts";
   import { device } from "#core/contract.ts";
-  import type { Manifest, ModMaturity } from "#core/mod/manifest.ts";
+  import { requiredIds, type Manifest, type ModMaturity } from "#core/mod/manifest.ts";
   import type { InstalledMod } from "#core/mod/installed.ts";
   import {
     listKnownMods,
@@ -389,10 +389,23 @@
   const localizedPreselected = new Set<string>();
   $effect(() => {
     if (!preselectLocalized || loading || error) return;
-    if (onselect) for (const item of releaseItems) {
+    const presetDependencies = new Set<string>();
+    for (const item of releaseItems) {
       if (item.kind !== "remote" || item.mod.yanked !== undefined) continue;
       const itemGuide = pluginGuide(item.mod.id, item.mod.version);
       if (itemGuide?.chinese !== "verified" || itemGuide.fit === "avoid") continue;
+      for (const id of requiredIds(item.mod.manifest)) if (!id.startsWith("core.")) presetDependencies.add(id);
+    }
+    for (const local of localMods) {
+      if (releaseItems.some((item) => item.kind === "remote" && item.mod.id === local.id && item.mod.version === local.manifest?.version)) continue;
+      const localGuide = pluginGuide(local.id, local.manifest?.version);
+      if (localGuide?.chinese !== "verified" || localGuide.fit === "avoid" || !local.manifest) continue;
+      for (const id of requiredIds(local.manifest)) if (!id.startsWith("core.")) presetDependencies.add(id);
+    }
+    if (onselect) for (const item of releaseItems) {
+      if (item.kind !== "remote" || item.mod.yanked !== undefined) continue;
+      const itemGuide = pluginGuide(item.mod.id, item.mod.version);
+      if (itemGuide?.chinese !== "verified" || (itemGuide.fit === "avoid" && !presetDependencies.has(item.mod.id))) continue;
       const key = modSelectionKey(item.mod);
       if (localizedPreselected.has(key)) continue;
       localizedPreselected.add(key);
@@ -404,11 +417,39 @@
     if (onselectLocal) for (const local of localMods) {
       if (releaseItems.some((item) => item.kind === "remote" && item.mod.id === local.id && item.mod.version === local.manifest?.version)) continue;
       const localGuide = pluginGuide(local.id, local.manifest?.version);
-      if (localGuide?.chinese !== "verified" || localGuide.fit === "avoid") continue;
+      if (localGuide?.chinese !== "verified" || (localGuide.fit === "avoid" && !presetDependencies.has(local.id))) continue;
       const key = `local:${local.id}`;
       if (localizedPreselected.has(key)) continue;
       localizedPreselected.add(key);
       if (!selectedLocal.includes(local.id)) untrack(() => onselectLocal(local.id));
+    }
+  });
+  // Keep mandatory plugin dependencies checked. For example Screen Cast
+  // requires Network even though Network itself is optional / on demand.
+  $effect(() => {
+    if (!localizedDeploy || loading || error) return;
+    const chosen = new Set<string>(selectedLocal);
+    for (const key of selected) {
+      const id = key.split("\0").at(-1);
+      if (id) chosen.add(id);
+    }
+    const needed = new Set<string>();
+    for (const item of releaseItems) {
+      if (item.kind !== "remote" || !chosen.has(item.mod.id)) continue;
+      for (const id of requiredIds(item.mod.manifest)) if (!id.startsWith("core.")) needed.add(id);
+    }
+    for (const local of localMods) {
+      if (!chosen.has(local.id) || !local.manifest) continue;
+      for (const id of requiredIds(local.manifest)) if (!id.startsWith("core.")) needed.add(id);
+    }
+    for (const id of needed) {
+      if (chosen.has(id)) continue;
+      const candidates = releaseItems.filter((item) => item.kind === "remote" &&
+        item.mod.id === id && item.mod.yanked === undefined);
+      const choice = candidates.find((item) => item.kind === "remote" &&
+        pluginGuide(id, item.mod.version)?.chinese === "verified") ?? candidates[0];
+      if (choice?.kind === "remote" && onselect) untrack(() => onselect(choice.mod, false));
+      else if (onselectLocal && localMods.some((item) => item.id === id)) untrack(() => onselectLocal(id));
     }
   });
   function migration(

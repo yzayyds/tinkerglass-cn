@@ -205,6 +205,7 @@
     <div class="note info zh-version-note" role="note">
       <p><strong>选版本就是选语言：</strong>版本菜单里标 <strong>“已汉化（中文版）”</strong> 的版本会安装随本站发布的中文构建；标 <strong>“未汉化（英文原版）”</strong> 的版本会从官方市场下载英文原版。</p>
       <p>默认勾选的是 {guideIds("verified").filter((id) => pluginGuide(id)?.fit !== "avoid").length} 个已完成汉化且适合普通用户的版本。如果官方刚发布了还没汉化的新版，展开该插件的版本下拉框即可看到并选择它；这时装到的是英文原版。</p>
+      <p>屏幕投送必须搭配网络插件：勾选屏幕投送时，网络会被自动保留为勾选状态。</p>
     </div>
   {/if}
 
