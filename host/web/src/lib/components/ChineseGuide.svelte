@@ -1,14 +1,32 @@
 <script lang="ts">
-  import { guideIds, pluginChineseName } from "#web/plugin-guide.ts";
-
-  const names = (ids: string[]) => ids.map(pluginChineseName).join("、");
-  const verified = guideIds("verified");
-  const pending = guideIds("pending");
-  const recommended = guideIds(undefined, "recommended");
-  const optional = guideIds(undefined, "optional");
-  const avoid = guideIds(undefined, "avoid");
+  import { pluginChineseName, pluginGuide } from "#web/plugin-guide.ts";
+  type GuideItem = { id: string; name: string; version: string };
+  let { items = [] }: { items?: GuideItem[] } = $props();
+  const rows = $derived.by(() => {
+    const seen = new Set<string>();
+    const out: { id: string; name: string; state: "verified" | "pending"; fit: "recommended" | "optional" | "avoid" }[] = [];
+    for (const item of items) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      const guide = pluginGuide(item.id, item.version) ?? { chinese: "pending" as const, fit: "optional" as const };
+      out.push({
+        id: item.id,
+        name: pluginChineseName(item.id) === item.id ? item.name || item.id : pluginChineseName(item.id),
+        state: guide.chinese,
+        fit: guide.fit,
+      });
+    }
+    return out;
+  });
+  const names = (list: typeof rows) => list.map((row) => row.name).join("、");
+  const verified = $derived(rows.filter((row) => row.state === "verified"));
+  const pending = $derived(rows.filter((row) => row.state === "pending"));
+  const recommended = $derived(rows.filter((row) => row.fit === "recommended"));
+  const optional = $derived(rows.filter((row) => row.fit === "optional"));
+  const avoid = $derived(rows.filter((row) => row.fit === "avoid"));
 </script>
 
+{#if items.length}
 <aside class="zh-guide" aria-label="中文版安装建议">
   <h3>中文版怎么选</h3>
   <p><strong>汉化状态</strong>看它有没有完成汉化并经过 G3 启动验证；<strong>安装建议</strong>是中文站按普通用户场景给的参考，不是官方评级。</p>
@@ -26,8 +44,9 @@
     <dt><span class="tag fit avoid">普通用户不建议</span></dt>
     <dd>{names(avoid)}</dd>
   </dl>
-  <p class="small">普通用户优先从“推荐安装”里选；只在特定设备、玩法或进阶需求下才看“按需”。连接眼镜后，在版本下拉框里选标“已汉化（中文版）”的版本会安装本站中文构建；选标“未汉化（英文原版）”的版本会安装官方英文构建。插件目录实时读取官方版本；这里的“已完成汉化”绑定到已构建版本号，官方发布新版后会自动降为“还没完成汉化”。</p>
+  <p class="small">普通用户优先从“推荐安装”里选；只在特定设备、玩法或进阶需求下才看“按需”。连接眼镜后，在版本下拉框里选标“已汉化（中文版）”的版本会安装本站中文构建；选标“未汉化（英文原版）”的版本会安装官方英文构建。插件目录实时读取官方版本；这里的“已完成汉化”绑定到已构建版本号，官方发布新版后会自动降为“还没完成汉化”。官方以后新增的插件会自动出现在这里，先显示为“还没完成汉化／按需”，等待后续翻译和确认。</p>
 </aside>
+{/if}
 
 <style>
   .zh-guide { margin: 18px 0 22px; padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }

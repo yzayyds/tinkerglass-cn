@@ -57,7 +57,9 @@ export const fitNotes: Record<UserFit, string> = {
 
 export function pluginGuide(id: string, version?: string): PluginGuide | undefined {
   const known = guide[id];
-  if (!known) return undefined;
+  // New plugins appear in the official catalog without a Chinese review.
+  // Surface them immediately as untranslated and on-demand until reviewed.
+  if (!known) return { chinese: "pending", fit: "optional" };
   if (known.chinese === "verified" && version && testedVersions[id] &&
       version.replace(/^v/, "") !== testedVersions[id]) {
     // The official catalog is fetched live. A newer release keeps its

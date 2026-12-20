@@ -567,7 +567,11 @@
   });
 </script>
 
-<ChineseGuide />
+<ChineseGuide items={available.map((item) => {
+  if (item.kind === "remote") return { id: item.mod.id, name: item.mod.name, version: item.mod.version };
+  if (item.kind === "installed") return { id: item.mod.id, name: item.mod.release?.manifest.name ?? item.mod.local?.meta.manifest.name ?? item.mod.id, version: item.mod.version };
+  return { id: item.mod.id, name: item.mod.manifest?.name ?? item.mod.id, version: item.mod.manifest?.version ?? "" };
+})} />
 
 <p class="small muted">
   Each mod lives in its own repository. Only mods from the {TRUST_POLICY.org} organization
