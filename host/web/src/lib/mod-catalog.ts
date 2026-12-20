@@ -114,6 +114,10 @@ export function safeModLink(value: string | undefined): string | null {
   if (!value) return null;
   try {
     const url = new URL(value);
+    if (url.protocol === "https:" && url.hostname === "github.com" &&
+        url.pathname.toLowerCase().startsWith("/tinkerglass-org/eyepiece-pc/releases")) {
+      return "https://tinkerglass-cn.pages.dev/downloads/eyepiece-pc/";
+    }
     return (url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password ? url.href : null;
   } catch { return null; }
 }

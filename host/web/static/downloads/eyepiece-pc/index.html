@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>eyepiece-pc 0.4.0 下载 · PC Display 电脑端</title>
+  <style>
+    :root { color-scheme: light; --ink:#15373a; --muted:#547578; --brand:#0b6b70; --line:#cee3df; --bg:#f0f8f7; }
+    * { box-sizing: border-box; }
+    body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.65 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif; }
+    main { max-width:780px; margin:0 auto; padding:36px 20px 56px; }
+    h1 { margin:0 0 8px; font-size:30px; line-height:1.25; }
+    p { margin:8px 0; }
+    .lead { font-size:17px; }
+    .card { margin:18px 0; padding:20px 22px; background:#fff; border:1px solid var(--line); border-radius:16px; box-shadow:0 8px 22px rgba(20,65,65,.06); }
+    .platform { padding:15px 0; border-top:1px solid var(--line); }
+    .platform:first-child { border-top:0; padding-top:0; }
+    h2 { font-size:19px; margin:0 0 4px; }
+    .muted { color:var(--muted); font-size:14px; }
+    a.download { display:inline-block; margin:8px 8px 2px 0; padding:9px 16px; background:var(--brand); color:#fff; text-decoration:none; border-radius:9px; font-weight:700; }
+    a.download:hover { background:#07575c; }
+    a { color:var(--brand); }
+    code { overflow-wrap:anywhere; font-size:12px; color:var(--muted); }
+    ol { margin:8px 0 0; padding-left:22px; }
+    .note { padding:12px 14px; background:#e7f5f2; border-radius:10px; }
+    footer { margin-top:20px; color:var(--muted); font-size:13px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>eyepiece-pc 0.4.0</h1>
+    <p class="lead">PC Display 的电脑端程序。把电脑上的画面通过网线/USB 投送到 G3 眼镜，并支持头部追踪。</p>
+    <p class="note">这些文件由本站服务器转发官方 GitHub Release 安装包；下载链接都在 <strong>tinkerglass-cn.pages.dev</strong>，无需代理，也不用访问 GitHub。</p>
+
+    <section class="card">
+      <div class="platform">
+        <h2>Windows 10 / 11（64 位）</h2>
+        <p class="muted">下载后解压 ZIP，运行里面的 eyepiece-pc 程序。压缩包 78.5 MB。</p>
+        <a class="download" href="https://tinkerglass-cn.pages.dev/downloads/eyepiece-pc/eyepiece-pc-v0.4.0-windows-x86_64.zip">下载 Windows 版</a>
+        <p><code>SHA256 2198509559bba5ded6bda3c0c6adfecead63a689cab6955d1462e02dff82a52d</code></p>
+      </div>
+      <div class="platform">
+        <h2>Linux x86_64</h2>
+        <p class="muted">AppImage 可直接运行；也可以使用 tar.gz 打包版。</p>
+        <a class="download" href="https://tinkerglass-cn.pages.dev/downloads/eyepiece-pc/eyepiece-pc-v0.4.0-linux-x86_64.AppImage">下载 Linux AppImage</a>
+        <a class="download" href="https://tinkerglass-cn.pages.dev/downloads/eyepiece-pc/eyepiece-pc-v0.4.0-linux-x86_64.tar.gz">下载 Linux tar.gz</a>
+      </div>
+      <div class="platform">
+        <h2>macOS Apple Silicon（arm64）</h2>
+        <p class="muted">适用于 M 系列芯片的 Mac。</p>
+        <a class="download" href="https://tinkerglass-cn.pages.dev/downloads/eyepiece-pc/eyepiece-pc-v0.4.0-macos-arm64.dmg">下载 macOS 版</a>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>怎么使用</h2>
+      <ol>
+        <li>先在眼镜里安装并打开 <strong>PC Display</strong> 插件。</li>
+        <li>在电脑上运行 eyepiece-pc，浏览器打开 <code>http://127.0.0.1:4174/</code>。</li>
+        <li>PC Display 网页里的“快速试用”和 eyepiece-pc 同一时间只能用一个。</li>
+      </ol>
+      <p class="muted" style="margin-top:12px">版本：官方 v0.4.0。镜像文件来自 <a href="https://github.com/tinkerglass-org/eyepiece-pc/releases/tag/v0.4.0">eyepiece-pc 官方发布页</a>。</p>
+    </section>
+    <footer><a href="https://tinkerglass-cn.pages.dev/">返回中文站</a> · <a href="https://tinkerglass-cn.pages.dev/app/">打开安装页</a></footer>
+  </main>
+</body>
+</html>

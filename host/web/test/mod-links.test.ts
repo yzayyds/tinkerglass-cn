@@ -9,4 +9,8 @@ test("source badges accept safe links and recognize GitHub", () => {
   assert.equal(isGitHubSource(undefined, safeModLink("https://github.com/owner/example")), true);
   assert.equal(isGitHubSource(undefined, safeModLink("https://example.com/github.com")), false);
   assert.equal(isGitHubSource(modSource("https://github.enterprise.example/owner/example"), null), true);
+  assert.equal(
+    safeModLink("https://github.com/tinkerglass-org/eyepiece-pc/releases"),
+    "https://tinkerglass-cn.pages.dev/downloads/eyepiece-pc/",
+  );
 });
