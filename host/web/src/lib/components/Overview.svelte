@@ -16,6 +16,7 @@
   import { readInstalledMods, readInstalledModsFrom, type InstalledMods } from "#core/mod/installed.ts";
   import { formatKb, sdCard, type SystemInfo } from "#core/sysinfo.ts";
   import { IS_DEV } from "#web/site.ts";
+  import { localizedDeploy } from "#web/test-bundle.ts";
 
   const s = $derived(app.status);
   const installedDir = $derived(app.status?.dir);
@@ -63,7 +64,7 @@
   const fwOk = $derived(app.fw?.status === "supported");
 
   const openInstall = (screen: "install" | "marketplace") => {
-    app.screen = screen;
+    app.screen = localizedDeploy ? "marketplace" : screen;
     void goto(resolve("/app/install"));
   };
   const without = (_id: string) => { openInstall("install"); };
