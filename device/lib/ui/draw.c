@@ -10,6 +10,26 @@
 
 #include "ui_internal.h"
 
+#ifdef TG_I18N_ZH
+typedef struct { const char *source, *target; } tg_zh_entry;
+#include "zh_cn_table.h"
+
+/* Display-time lookup. State returned to tg ui and the CLI stays English. */
+const char *tg_ui_tr(const char *s) {
+    if (!s) return s;
+    int lo = 0, hi = (int)(TG_ZH_END - TG_ZH_TABLE) - 1;
+    while (lo <= hi) {
+        int mid = lo + (hi - lo) / 2;
+        int cmp = strcmp(s, TG_ZH_TABLE[mid].source);
+        if (!cmp) return TG_ZH_TABLE[mid].target;
+        if (cmp < 0) hi = mid - 1; else lo = mid + 1;
+    }
+    return s;
+}
+#else
+const char *tg_ui_tr(const char *s) { return s; }
+#endif
+
 /* ---- palette (the app's dark theme) ------------------------------------ */
 static const tg_palette ORIGINAL = { .color = {
     0xff050a0bu, 0x30ffffffu, 0xffe8f1f1u, 0xffa3b5b7u,
@@ -240,6 +260,7 @@ int tg_ui_line_height(tg_ui *ui, int font) {
 
 int tg_ui_text_width(tg_ui *ui, int font, const char *s) {
     if (font < 0 || font >= TG_FONT_COUNT || !s) return 0;
+    s = tg_ui_tr(s);
     int w = 0;
     glyph_t g;
     while (*s) if (glyph(&ui->font[font], utf8_next(&s), &g) == 0) w += g.adv;
@@ -248,6 +269,7 @@ int tg_ui_text_width(tg_ui *ui, int font, const char *s) {
 
 int tg_ui_text(tg_ui *ui, int font, int x, int y, const char *s, uint32_t argb) {
     if (font < 0 || font >= TG_FONT_COUNT || !s) return 0;
+    s = tg_ui_tr(s);
     const ui_font *f = &ui->font[font];
     int pen = x;
     glyph_t g;
@@ -272,7 +294,9 @@ int tg_ui_text(tg_ui *ui, int font, int x, int y, const char *s, uint32_t argb) 
 
 /* text cut to max_w with "…" */
 static int text_fit(tg_ui *ui, int font, int x, int y, const char *s, int max_w, uint32_t argb) {
-    if (!s || !*s || max_w <= 0) return 0;
+    if (!s || max_w <= 0) return 0;
+    s = tg_ui_tr(s);
+    if (!*s) return 0;
     int ellipsis = tg_ui_text_width(ui, font, "…"), w = 0;
     const char *p = s, *fit = s;
     while (*p) {
@@ -1083,7 +1107,11 @@ void tg_ui_pane(tg_ui *ui, const tg_ui_screen *s) {
     }
     if (more) {
         char m[32];
+#ifdef TG_I18N_ZH
+        snprintf(m, sizeof m, "···  还有 %d 项", more);
+#else
         snprintf(m, sizeof m, "···  %d more", more);
+#endif
         tg_ui_text(ui, TG_FONT_SMALL, px + (pw - tg_ui_text_width(ui, TG_FONT_SMALL, m)) / 2, end + 6, m, C_ACCENT);
     }
     if (first > 0) tg_ui_text(ui, TG_FONT_SMALL, px + pw / 2, top - 28, "···", C_MUTED);
@@ -1127,6 +1155,7 @@ static void scrim(tg_ui *ui) {
 
 static int wrap_lines(tg_ui *ui, int font, const char *text, int max_w, char out[3][160], int *n) {
     int lines = 0;
+    text = tg_ui_tr(text);
     const char *p = text;
     while (p && *p && lines < 3) {
         int take = (int)strlen(p);
@@ -1226,6 +1255,7 @@ static int fit_bytes(tg_ui *ui, int font, const char *text, int len, int max_w) 
 /* All of text, wrapped at spaces where it can and anywhere where it cannot; start[i] and len[i] are
  * line i's bytes. Returns the line count, DETAIL_LINES at most. */
 static int wrap_all(tg_ui *ui, int font, const char *text, int max_w, int *start, int *len) {
+    text = tg_ui_tr(text);
     int n = 0, at = 0, total = (int)strlen(text);
     while (at < total && n < DETAIL_LINES) {
         int take = fit_bytes(ui, font, text + at, total - at, max_w);
@@ -1288,9 +1318,15 @@ int tg_ui_detail(tg_ui *ui, const char *title, const char *text, int level) {
                        level ? C_DIAGNOSTIC_TEXT : C_LOG_TEXT);
         }
         char hint[96];
+#ifdef TG_I18N_ZH
+        if (n > vis) snprintf(hint, sizeof hint, "UP DOWN  滚动   ·   OK  关闭   ·   %d-%d / %d", first + 1,
+                              first + vis < n ? first + vis : n, n);
+        else snprintf(hint, sizeof hint, "UP DOWN  滚动   ·   OK  关闭");
+#else
         if (n > vis) snprintf(hint, sizeof hint, "UP DOWN  scroll   ·   OK  close   ·   %d-%d of %d", first + 1,
                               first + vis < n ? first + vis : n, n);
         else snprintf(hint, sizeof hint, "OK  close");
+#endif
         hint_line(ui, x + pad, hint_y, w - 2 * pad, hint);
         ui_state_detail(ui, title, text, first, n);
         tg_ui_present(ui);

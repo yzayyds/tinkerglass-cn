@@ -43,6 +43,8 @@ jobs:
         run: pnpm exec tsx --test host/web/test/zh-cn.test.ts
       - name: Typecheck
         run: pnpm typecheck
+      - name: Check Chinese device fonts and table
+        run: pnpm zh:device:check
       - name: Build the upstream device bundle (core only)
         run: ./tg dev build --core-only --no-cache
       - name: Build the Chinese static site

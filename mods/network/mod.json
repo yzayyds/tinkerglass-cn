@@ -23,7 +23,7 @@
     }
   },
   "menu": [
-    { "label": "Network", "subtitle": "Hotspot or joined network, as Mode picks",
+    { "label": "网络", "subtitle": "按所选模式开启热点或连接网络",
       "run": "network", "args": ["toggle"], "priority": 260, "kind": "toggle", "state": "network/network.state" }
   ],
   "config": {

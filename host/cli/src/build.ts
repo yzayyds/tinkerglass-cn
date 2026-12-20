@@ -17,8 +17,10 @@ import { allSettledOrThrow, exec, ObjCache, toolchainId } from "./objcache.ts";
 const API = 28;
 const ALLOWED_NEEDED = new Set(["libc.so", "libdl.so", "libm.so", "liblog.so"]);
 // code and assets on /vendor per version; tgd keeps the previous one too. fw 01.00.1600 has about
-// 84 MB free there, the bundled OSD font atlases are about 0.7 MB of this
-const BUDGET_BYTES = 3 * 1024 * 1024;
+// 84 MB free there, the bundled OSD font atlases are about 0.7 MB of this. The Chinese fork also
+// ships tg_ui's CJK glyph atlases (about 1.9 MB for the first plugin batch). Keep a guard: a full
+// English build used 3 MiB, the complete Chinese first batch is about 4 MB of code and assets.
+const BUDGET_BYTES = 6 * 1024 * 1024;
 
 export interface BuildResult {
   version: string;
@@ -236,7 +238,7 @@ export async function build(
   const sdk = join(root, "device/sdk");
   const common = join(root, "device/runtime/common");
   const COMMON = ["-O2", "-g0", "-Wall", "-Wextra", "-Wno-unused-parameter", "-std=gnu11", "-ffunction-sections",
-    "-fdata-sections", "-fstack-protector-strong", "-D_FORTIFY_SOURCE=2", `-DTG_BUILD_VERSION="${version}"`, "-I", sdk, "-I", common];
+    "-fdata-sections", "-fstack-protector-strong", "-D_FORTIFY_SOURCE=2", `-DTG_BUILD_VERSION="${version}"`, "-DTG_I18N_ZH=1", "-I", sdk, "-I", common];
   const LD = ["-Wl,--gc-sections", "-Wl,-z,max-page-size=4096", "-Wl,--build-id=none", "-Wl,-z,relro,-z,now"];
   const warnings: string[] = [];
   const files = new Map<string, { local: string; mode: "0755" | "0644"; label: Label }>();

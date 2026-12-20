@@ -36,7 +36,7 @@
   },
   "assets": ["assets/icon.rgba"],
   "menu": [
-    { "label": "PC Display", "subtitle": "Use the goggles as a PC monitor", "icon": "assets/icon.rgba",
+    { "label": "PC Display", "subtitle": "把眼镜用作电脑显示器", "icon": "assets/icon.rgba",
       "run": "pcdisplay_bridge", "args": ["-b"], "priority": 200 }
   ],
   "home": { "order": 30, "glyph": "display", "idle": "Idle", "hint": "connect over USB" },

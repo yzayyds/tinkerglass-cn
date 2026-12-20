@@ -1,21 +1,31 @@
-# tinkerglass 中文网页版（社区非官方）
+# tinkerglass 中文版（社区非官方）
 
 这是 [tinkerglass 上游仓库](https://github.com/tinkerglass-org/tinkerglass) 的独立中文前端分支，当前基于上游 `main` 的提交 `04ac06e`（2026-12-19）。它不是 DJI、tinkerglass 原作者或维护者的官方产品。
 
-本次范围是**网页端汉化**。G3 眼镜里的 tinkerglass 控制台、插件自己的眼镜端界面、插件网页控制面板和插件设置项的完整本地化，留到选定插件后逐个处理。
+目前已完成网页端汉化，并在当前工作副本中加入**首轮 G3 设备端汉化**：tinkerglass 核心控制台和七个实用插件的设备端界面。设备端尚未在实机上验证，也尚未公开；测试步骤见 [G3-TEST.md](G3-TEST.md)。其余第三方插件、插件网页控制面板和长帮助文本留到后续逐项处理。
 
-## 已经完成
+## 网页端已经完成
 
 - 首页、关于页、插件目录、插件详情页以及 `/app/` 连接、安装、进度、概览、开发者面板等界面的中文显示。
 - 连接提示、固件警告、开机自启状态、安装/更新/降级/卸载提示、错误说明、悬浮提示、无障碍标签、页面标题等动态内容。
 - 当前公共目录里 24 张最新版插件卡片的中文名称、简介、详情、声明行为；这是 2026-12-20 的快照。来源和译文分别在 `localization/catalog/source.json`、`localization/catalog/zh-CN.json`。
 - PWA 的 `lang` 和说明文字中文化。
 
-### 做法和边界
+### 网页端做法和边界
 
 中文层只替换页面上的显示文字。上游 Svelte 页面、CSS、路由、WebUSB/ADB 连接、安装计划、文件校验、签名/证明验证、兼容性检查、回滚和权限逻辑都没有改动。因此布局与操作流程保持上游原样，也不会因为翻译而放宽安装检查。
 
 以下内容有意不翻译：命令与代码块、眼镜和本机日志原文、版本号、哈希、插件 ID、仓库地址、作者名、许可证名称、平台/硬件标识。未收录的新文字自动保留英文；这比用旧译文覆盖新内容更安全。完整浏览器翻译不会读取或修改眼镜上的插件字节，本分支也不做这件事。
+
+## G3 设备端首轮（待实机验证）
+
+- `tg_ui` 显示时查表 `tg_ui_tr()`：在文字测量和绘制之前把完整的英文界面字符串换成中文。界面状态、配置值、日志和文件内容不翻译；`TG_I18N_ZH` 只在设备编译中启用，所以上游 Linux 主机测试仍看到原英文状态。
+- 核心控制台：主页 / 插件 / 日志 / 系统、四边按钮提示、重启/关机/停止等确认对话框、错误/警告/信息、启动和保存提示、动态计数、开机自启说明、运行时间与存储。
+- 七个插件的控制台页面和菜单：**飞机列表、背景、网络、OSD 字体、PC Display、屏幕投送、音效**。网络、屏幕投送、PC Display 的实时卡片文字也中文化。产品名保留品牌，配置值和协议字段未改动。
+- 中文字形使用开源的 Noto Sans SC，按实际译文子集生成到五个 `.tgf` 图集（约 1.9 MB，五个文件都在 `tg_ui` 的 4 MiB 单文件限制内）。`OFL.txt` 同时保留 Atkinson 与 Noto 的授权。
+- 首轮不含：Analog FPV 的自定义频道页面、其他官方/第三方插件、插件网页控制面板、配置项长帮助、日志正文。个别产品名和协议术语保留英文。
+
+设备端只影响显示文字，不改安装器、健康检查、兼容性判断、回滚和权限逻辑。由于修改/重编译后的插件不再是原作者签名的文件，G3 首轮测试和上线前都必须明确这一区别；测试方法见 [G3-TEST.md](G3-TEST.md)。
 
 ## 本地预览
 
@@ -25,11 +35,11 @@
 python -m http.server 4173 --bind 127.0.0.1 --directory host/web/build
 ```
 
-也可以使用任意支持静态托管和 `_redirects` 回退规则的服务。真实安装仍需 Chrome/Edge、HTTPS（或 localhost）、兼容的 G3 固件和 USB 连接；本次没有在实机上安装或改动任何眼镜。
+也可以使用任意支持静态托管和 `_redirects` 回退规则的服务。真实安装仍需 Chrome/Edge、HTTPS（或 localhost）、兼容的 G3 固件和 USB 连接。公开用的 `host/web/build/` 仍是 core-only 静态站；给 G3 的首轮测试包和本地启动方式单独写在 [G3-TEST.md](G3-TEST.md)。当前没有在实机上安装或改动任何眼镜。
 
 ## 重新构建
 
-需要 Node.js 24+、pnpm，以及一个与当前上游提交匹配的 core-only 安装包。仓库保留了上游构建流程：
+需要 Node.js 24+、pnpm。网页构建需要一个与当前提交匹配的 core-only 安装包；设备端需要 Android NDK r27c（设置 `ANDROID_NDK_HOME`）及生成字库时的 Python + Pillow。仓库保留了上游构建流程：
 
 ```sh
 pnpm install --frozen-lockfile
@@ -40,7 +50,17 @@ pnpm typecheck
 ./tg web --build --bundle="$(ls out/tinkerglass-*.zip)"
 ```
 
-本工作副本用官方开发站在基线提交 `04ac06e` 上构建的 core-only 包完成静态构建；该包只被 `.gitignore` 忽略，不随源码提交。用于汉化的显示层不修改这个安装包。
+设备端中文的生成顺序：
+
+```sh
+node scripts/i18n/build-device.mjs
+python device/lib/ui/font/gen_font.py       # 修改译文后需要；需要 Pillow
+node scripts/i18n/check-device.mjs
+pnpm tg dev build --core-only --no-cache
+pnpm tg dev build "--only=aircraft_list,background,network,osd_fonts,pcdisplay,screencast,sounds" --no-cache
+```
+
+`zh_cn_table.h`、`zh-chars.txt` 与 `.tgf` 是生成文件；已随源码提交，设备构建本身不依赖 Python。Windows PowerShell 下带逗号的 `--only=` 参数要整体加引号。
 
 ## 目录
 
@@ -52,10 +72,15 @@ pnpm typecheck
 | `host/web/src/lib/zh-cn/catalog.json` | 由审核过的插件元数据译文生成的运行时词表，**不要直接手改** |
 | `localization/catalog/` | 插件元数据英文快照与中文译文，是生成 `catalog.json` 的源 |
 | `scripts/i18n/` | 构建/检查词表、浏览器审计和同步上游的脚本 |
+| `localization/device/zh-CN.json` | 设备端中文词表（在网页词表基础上补充控制台/插件专用译文） |
+| `device/lib/ui/zh_cn_table.h`、`draw.c`、`tg_ui.h` | 设备端显示时查表及文字测量/绘制挂接点；由 `build-device.mjs` 生成/使用 |
+| `device/lib/ui/font/` | 带中文字形的 `.tgf`、`zh-chars.txt`、Noto Sans SC 源字体与 OFL 授权；`gen_font.py` 可按子集重新生成 |
+| `scripts/i18n/device-preview-*.ts/.c` | 不接 G3 的宿主机控制台渲染预览：使用真实核心代码与字体输出截图 |
+| `G3-TEST.md` | 首轮 G3 实测步骤、范围、反馈清单与恢复方法 |
 | `host/web/wrangler.zh-cn.jsonc` | 独立 Worker `tinkerglass-cn`（免费 `workers.dev` 地址或自绑域名） |
 | `.github/workflows/zh-cn-site.yml` | 每 30 分钟尝试合并上游、重新构建；有 Cloudflare 密钥时自动部署 |
 
-只改了四个上游文件来接显示层：`routes/+layout.svelte` 启动观察器、`app.html` 的 `lang`、`manifest.webmanifest/+server.ts` 的中文说明、`package.json` 的检查脚本。其余都是新增文件，合并上游的冲突面很小。
+上游接入点保持很小：网页端在 `routes/+layout.svelte` 启动观察器，并改 `app.html` 的语言、manifest 说明和检查脚本。设备端的主要挂接点是 `device/lib/ui/draw.c` 的文字测量/绘制、`device/core/settings/settings.c` 的拼接文案与动态格式，以及 `host/cli/src/build.ts` 的 `TG_I18N_ZH` 编译开关。其余大多是新增的中文词表和生成文件。
 
 ## 同步官方更新
 
@@ -90,8 +115,10 @@ node scripts/i18n/sync-upstream.mjs
 - `host/web` 的 `svelte-check --tsconfig ./tsconfig.json`：0 错误，0 警告。
 - `host/web/test/zh-cn.test.ts`：5/5 通过，覆盖词条、动态占位、可选参数、插件元数据与错误说明。
 - 真实浏览器（Edge headless）审计：`/`、`/about/`、`/app/` 及连接、安装、进度、概览、开机自启暂停、更新、错误、断开等 21 组上游演示状态中没有非专有名词的未译界面文案；`/mods/` 与详情页用真实上游目录快照渲染 24 张卡片，残余英文均为作者名、URL、版本号、标识符或保留的品牌名。
+- 设备端构建：`--only=...` 首轮 bundle 有 12 个模块、55 个文件、约 4.0 MB code/assets（上游预算已按中文字库增加并保持检查）。`scripts/i18n/check-device.mjs` 验证五个 `.tgf` 均覆盖词表和本地化 C 源码所需的全部字符，未超过每个 4 MiB 的限制。
+- 设备端宿主预览：用真实 `settings.c` / `ui.c` / `draw.c` 渲染并截取主页、插件、日志、系统、七个插件页面及带状态的实时卡片；中文显示正常，未见缺字或截断。网络/屏幕投送/PC Display 的实时状态也通过模拟状态文件验证。预览使用独立环境，不声称等同 G3 真机。
 - 本机完整 `pnpm test` 不能在 Windows 上全绿：上游的 `host/core/test/schema.test.ts` 用 POSIX 路径正则匹配 Windows 反斜杠，另有代理测试在 Windows 临时目录清理时报 EPERM；失败与本次中文层文件无关。需要完整门禁时在 Linux CI 运行。
-- 没有 G3 实机验证；本次没有更换设备 bundle，也没有修改其安装逻辑。
+- 尚未在真实 G3 上刷入；本轮改动只涉及显示层，未修改安装计划、证明验证、兼容性检查、回滚或权限逻辑。实机验收由持有 G3 的站长完成后再决定是否上线。
 
 ## 许可
 

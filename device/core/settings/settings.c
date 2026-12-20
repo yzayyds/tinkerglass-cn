@@ -231,9 +231,15 @@ static void uptime_text(char *out, size_t n) {
     out[0] = 0;
     if (tgc_read(tgc_path(p, sizeof p, "/proc/uptime"), b, sizeof b) < 0) return;
     long t = (long)atof(b), d = t / 86400, h = (t % 86400) / 3600, m = (t % 3600) / 60;
+#ifdef TG_I18N_ZH
+    if (d) snprintf(out, n, "已运行 %ld 天 %ld 小时", d, h);
+    else if (h) snprintf(out, n, "已运行 %ld 小时 %ld 分钟", h, m);
+    else snprintf(out, n, "已运行 %ld 分钟", m);
+#else
     if (d) snprintf(out, n, "Up %ldd %ldh", d, h);
     else if (h) snprintf(out, n, "Up %ldh %ldm", h, m);
     else snprintf(out, n, "Up %ldm", m);
+#endif
 }
 
 static void storage_text(char *out, size_t n) {
@@ -242,7 +248,11 @@ static void storage_text(char *out, size_t n) {
     out[0] = 0;
     if (statvfs(tgc_path(p, sizeof p, TG_PATH_DATA_ROOT), &v) < 0 || !v.f_blocks) return;
     unsigned long long used = v.f_blocks - v.f_bfree;
+#ifdef TG_I18N_ZH
+    snprintf(out, n, "数据已用 %llu%%", used * 100 / v.f_blocks);
+#else
     snprintf(out, n, "Data %llu%% used", used * 100 / v.f_blocks);
+#endif
 }
 
 static void load_apps(void) {
@@ -512,15 +522,16 @@ static void add(frame_t *f, tg_ui_item it) {
 /* A string is set in the web app (the goggles have no keyboard): the page shows it, a password only as
  * whether it is set. */
 static const char *string_value(const field_t *f) {
-    if (!*f->value) return "not set";
+    if (!*f->value) return tg_ui_tr("not set");
     if (!f->secret) return f->value;
-    return *f->def && !strcmp(f->value, f->def) ? "the default" : "set";
+    return *f->def && !strcmp(f->value, f->def) ? tg_ui_tr("the default") : tg_ui_tr("set");
 }
 
 static const char *field_value(const field_t *f) {
-    if (f->kind == TG_ITEM_TOGGLE) return f->value[0] == '1' ? "on" : "off";
+    if (f->kind == TG_ITEM_TOGGLE) return f->value[0] == '1' ? tg_ui_tr("on") : tg_ui_tr("off");
     if (f->kind == TG_ITEM_ROW) return string_value(f);
-    return *f->unit ? strf("%s%s%s", f->value, strcmp(f->unit, "%") ? " " : "", f->unit) : f->value;
+    const char *value = tg_ui_tr(f->value);
+    return *f->unit ? strf("%s%s%s", value, strcmp(f->unit, "%") ? " " : "", f->unit) : value;
 }
 
 static int mod_changes(const modset_t *m) {
@@ -534,8 +545,9 @@ static const char *change_preview(const modset_t *m) {
         const field_t *f = &m->f[i];
         if (!strcmp(f->value, f->orig)) continue;
         if (f->kind == TG_ITEM_TOGGLE)
-            return strf("%s  %s › %s", f->label, f->orig[0] == '1' ? "ON" : "OFF", f->value[0] == '1' ? "ON" : "OFF");
-        return strf("%s  %s › %s", f->label, f->orig, f->value);
+            return strf("%s  %s › %s", tg_ui_tr(f->label), f->orig[0] == '1' ? tg_ui_tr("ON") : tg_ui_tr("OFF"),
+                        f->value[0] == '1' ? tg_ui_tr("ON") : tg_ui_tr("OFF"));
+        return strf("%s  %s › %s", tg_ui_tr(f->label), tg_ui_tr(f->orig), tg_ui_tr(f->value));
     }
     return NULL;
 }
@@ -544,13 +556,13 @@ static const char *mod_preview(modset_t *m) {
     const field_t *f[2];
     int n = 0;
     for (int i = 0; i < m->nf && n < 2; i++) if (m->f[i].kind != TG_ITEM_ROW && shown(m, &m->f[i])) f[n++] = &m->f[i];
-    if (n < 2) return n ? strf("%s %s", f[0]->label, field_value(f[0])) : NULL;
-    return strf("%s %s  ·  %s %s", f[0]->label, field_value(f[0]), f[1]->label, field_value(f[1]));
+    if (n < 2) return n ? strf("%s %s", tg_ui_tr(f[0]->label), field_value(f[0])) : NULL;
+    return strf("%s %s  ·  %s %s", tg_ui_tr(f[0]->label), field_value(f[0]), tg_ui_tr(f[1]->label), field_value(f[1]));
 }
 
 static const char *home_value(const home_t *h) {
-    const char *value = h->live ? h->st.value : h->idle;
-    const char *detail = h->live ? h->st.detail : h->hint;
+    const char *value = tg_ui_tr(h->live ? h->st.value : h->idle);
+    const char *detail = tg_ui_tr(h->live ? h->st.detail : h->hint);
     if (!*value) return detail;
     return *detail ? strf("%s  ·  %s", value, detail) : value;
 }
@@ -583,7 +595,11 @@ static void build_home(frame_t *f) {
     }
     if (rows > shown) {
         int more = rows - shown;
+#ifdef TG_I18N_ZH
+        add(f, (tg_ui_item){ .label = strf("还有 %d 个插件", more), .kind = TG_ITEM_NOTE });
+#else
         add(f, (tg_ui_item){ .label = strf("%d more mod%s", more, more == 1 ? "" : "s"), .kind = TG_ITEM_NOTE });
+#endif
     }
     if (!g_nhome)
         add(f, (tg_ui_item){ .label = "No mod reports a status", .kind = TG_ITEM_NOTE });
@@ -595,10 +611,16 @@ static void build_home(frame_t *f) {
         watching += g_conn[i].viewer;
     }
     if (g_nconn) {
+#ifdef TG_I18N_ZH
+        add(f, (tg_ui_item){ .label = strf("设备与观看端  ·  %d 台设备  ·  %d 个观看端%s", devices, watching,
+                                              g_nconn > TG_HOME_DEVICES ? strf("  ·  另有 %d 个", g_nconn - TG_HOME_DEVICES) : ""),
+                                       .kind = TG_ITEM_HEADER });
+#else
         add(f, (tg_ui_item){ .label = strf("DEVICES & VIEWERS  ·  %d device%s  ·  %d watching%s", devices,
                                                       devices == 1 ? "" : "s", watching,
                                                       g_nconn > TG_HOME_DEVICES ? strf("  ·  +%d more", g_nconn - TG_HOME_DEVICES) : ""),
                                        .kind = TG_ITEM_HEADER });
+#endif
         for (int i = 0; i < g_nconn && i < TG_HOME_DEVICES; i++) {
             conn_t *c = &g_conn[i];
             add(f, (tg_ui_item){ .label = c->addr, .kind = TG_ITEM_ROW,
@@ -1139,7 +1161,7 @@ static int log_detail(tg_ui *ui, const frame_t *f, int row) {
     if (i < 0 || i >= g_nlog) return 0;
     const log_line *l = &g_log[i];
     char title[128];
-    int n = snprintf(title, sizeof title, "%s", l->level == 2 ? "Error" : l->level == 1 ? "Warning" : "Info");
+    int n = snprintf(title, sizeof title, "%s", tg_ui_tr(l->level == 2 ? "Error" : l->level == 1 ? "Warning" : "Info"));
     if (*l->stamp) n += snprintf(title + n, sizeof title - (size_t)n, "  ·  %.10s %.8s", l->stamp, l->stamp + 11);
     if (*l->comp) snprintf(title + n, sizeof title - (size_t)n, "  ·  %s", l->comp);
     return tg_ui_detail(ui, title, l->msg, l->level) < 0;

@@ -256,6 +256,10 @@
     "the control link is back": "控制链路已恢复",
     "reconnected over ADB": "已通过 ADB 重新连接",
     "USB demo": "USB 演示",
-    "The mods started, but stopped before their final check. The previous version is back.": "插件已启动，但在最终检查前停止。已恢复上一个版本。"
+    "The mods started, but stopped before their final check. The previous version is back.": "插件已启动，但在最终检查前停止。已恢复上一个版本。",
+    "ALPHA": "内测版",
+    "BETA": "测试版",
+    "STABLE": "稳定版",
+    "EOL": "已停止维护"
   }
 }

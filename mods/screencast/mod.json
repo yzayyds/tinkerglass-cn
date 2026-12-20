@@ -27,7 +27,7 @@
   },
   "assets": ["assets/icon.rgba"],
   "menu": [
-    { "label": "Screen Cast", "subtitle": "Stream to a PC over USB or the network (see Network)", "icon": "assets/icon.rgba",
+    { "label": "屏幕投送", "subtitle": "通过 USB 或网络串流到电脑（见“网络”）", "icon": "assets/icon.rgba",
       "run": "screencast_bridge", "args": [], "priority": 250, "kind": "toggle", "state": "screencast/status" }
   ],
   "config": {

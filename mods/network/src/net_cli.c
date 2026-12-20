@@ -848,10 +848,16 @@ static void status_publish(int measure) {
     const char *net = ap ? "router" : "signal", *addr = *s.address ? s.address : "no address yet";
     if (k == ST_UP && ap) {
         int nd = ap_devices(s.ifname, devices, sizeof devices);
+        char detail[TG_STATUS_TEXT];
+#ifdef TG_I18N_ZH
+        snprintf(detail, sizeof detail, "%s  ·  %d 台设备", addr, nd);
+#else
+        snprintf(detail, sizeof detail, "%s  ·  %d device%s", addr, nd, nd == 1 ? "" : "s");
+#endif
         n = snprintf(text, sizeof text,
-                     "pid=%ld\nstart=%llu\ntone=green\nvalue=%s\ndetail=%s  ·  %d device%s\nshort=Hotspot\ntag=AP\n"
+                     "pid=%ld\nstart=%llu\ntone=green\nvalue=%s\ndetail=%s\nshort=Hotspot\ntag=AP\n"
                      "glyph=router\npill=router green -\npill=person %s %d\n%s",
-                     s.pid, s.start, s.ssid, addr, nd, nd == 1 ? "" : "s", nd ? "green" : "grey", nd, devices);
+                     s.pid, s.start, s.ssid, detail, nd ? "green" : "grey", nd, devices);
     } else if (k == ST_UP) {
         int rssi = 0, have = measure && is_wifi(&s) && join_rssi(s.ifname, &rssi);
         int bars = have ? signal_bars(rssi) : 0;

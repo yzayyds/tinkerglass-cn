@@ -89,6 +89,10 @@ void tg_ui_outline(tg_ui *ui, int x, int y, int w, int h, int radius, int width,
 int tg_ui_text(tg_ui *ui, int font, int x, int y, const char *s, uint32_t argb);
 int tg_ui_text_width(tg_ui *ui, int font, const char *s);
 int tg_ui_line_height(tg_ui *ui, int font);
+/* Display-time Chinese lookup used by canvas callers that compose a sentence.
+ * Returns s unchanged when no exact display entry exists (and in host builds
+ * without TG_I18N_ZH). It never changes structured UI state or file contents. */
+const char *tg_ui_tr(const char *s);
 
 /* ---- the two-pane screen ------------------------------------------------ */
 enum tg_ui_item_kind {

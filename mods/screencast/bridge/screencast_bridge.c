@@ -822,11 +822,19 @@ static void status_net(const char *ip, int port) {
         else peers[at] = 0;
     }
     if (!n) {
+#ifdef TG_I18N_ZH
+        snprintf(detail, sizeof detail, "正在等待观看端：%s:%d", ip, port);
+#else
         snprintf(detail, sizeof detail, "Waiting for a viewer on %s:%d", ip, port);
+#endif
         status_put(TG_TONE_BLUE, "LAN", detail, "On", 0, "");
         return;
     }
+#ifdef TG_I18N_ZH
+    snprintf(detail, sizeof detail, "%d 个观看端", n);
+#else
     snprintf(detail, sizeof detail, "%d watching", n);
+#endif
     status_put(TG_TONE_GREEN, "LAN", detail, "Casting", n, peers);
 }
 
