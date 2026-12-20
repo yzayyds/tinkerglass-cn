@@ -1,0 +1,212 @@
+{
+  "aircraft_list": {
+    "name": "飞机列表",
+    "summary": "在眼镜的“选择飞行器”列表中隐藏你不飞的机型。",
+    "description": "列表中的每款飞行器都有一个开关（更多 → tinkerglass → 插件 → 飞机列表）；关闭后，这一行就不再显示。变化仅限于列表：眼镜仍可配对并切换到所有飞行器，遥控器同样可以操作；列表标记为当前选中的飞行器即使关闭开关也会保留（模拟 FPV 开启时保留的是 ANALOG；即使所有飞行器都关闭，已选中的那一项仍会保留）。其他插件添加的行（例如 Analog 的 ANALOG）也会保留。更改会在下次打开列表时生效。",
+    "capabilities": ["更改 DJI 的“选择飞行器”列表中显示哪些行"]
+  },
+  "analog": {
+    "name": "模拟 FPV",
+    "summary": "通过眼镜自带的射频芯片接收 5.8 GHz 模拟图传画面。",
+    "description": "利用眼镜自带的 O4 射频芯片接收模拟图传画面，无需额外接收模块。合路四根天线（最大比合并），弱信号下画面更稳定。频段搜索会列出有信号的频道。在“选择飞行器”菜单中新增 ANALOG。稳定版：仅支持 Goggles 3 固件 01.00.1600。",
+    "capabilities": [
+      "开启模拟图传时，在内存中运行小型接收程序来接管眼镜的 O4 射频模块；之后恢复为 DJI 固件",
+      "开启模拟图传时，断开眼镜与 DJI 遥控器之间的 2.4 GHz 链路",
+      "在原生“选择飞行器”菜单中新增 ANALOG 行",
+      "开启模拟图传时，使用眼镜自带录像功能录制屏幕内容",
+      "每次模拟录像时把 DJI 录像机设为摄像头的帧率，结束后恢复；并原地重写 SD 卡上模拟录像的帧时间戳",
+      "模拟录像期间修改 DJI 媒体服务内存中的一条指令，使其逐场录制（每秒 60 或 50 场），结束后恢复原指令",
+      "开启模拟图传时隐藏 O4 链路、OSD 中的飞行器信息和连接提示",
+      "显示模拟画面时通过 /dev/mem 将面板像素时钟最多调整百万分之 100，使面板跟随摄像头；之后恢复原设置",
+      "开启模拟图传时保持眼镜不休眠",
+      "开启模拟图传时从内存应答 DJI 反复请求的最后一个 O4 背景片段，从而节省 CPU",
+      "开启模拟图传时忽略双击打开 DJI 相机视图，并在模拟图传开始前关闭该视图",
+      "在 tinkerglass 控制台的“插件”中新增模拟 FPV 页面（首先显示频道列表），并在主页新增一行",
+      "在模拟画面上向上推摇杆，打开显示频段、频道、频率和信号强度的快捷栏",
+      "通过 core.display 的叠加卡片，在模拟画面上显示由天线、信号格和频道组成的接收 HUD"
+    ]
+  },
+  "background": {
+    "name": "背景",
+    "summary": "为眼镜主屏幕绘制安静的背景，也可以使用你自己的图片。",
+    "description": "在眼镜上选择主屏幕背景（更多 → tinkerglass → 插件 → 背景）：tinkerglass 标识配等高线、极光、星空或等高线，这些背景都深色低调、不会干扰菜单，以图片形式随插件提供；也可以使用你自己的图片（在应用中选取，浏览器会把它转换为 1920×1080 的 JPEG）；或者保留 DJI 的原图。原厂图片不会被修改。",
+    "capabilities": ["替换对原厂背景图片的读取", "把你的图片保存在插件的数据目录中"]
+  },
+  "bfconfig": {
+    "name": "BF 调参器",
+    "summary": "通过 USB MSP 直接在 DJI Goggles 3 上运行的 Betaflight 调参器。",
+    "description": "通过 USB 串口直接连接 Betaflight 飞控（MSP v1，115200 8N1），使用由眼镜五向摇杆操作的轻量原生 C 界面。实时状态遥测大约以 1.67 Hz 自动刷新（切换到其他标签、出现隐藏弹窗或执行 MSP 写入时自动暂停，并提供本次会话的“自动刷新”开关和手动“刷新”）；可查看飞控版本、电池电压和禁止解锁标志；编辑飞手／机名（MSP_NAME / MSP_SET_NAME）、VTX 频段／频道／功率／Pit Mode、油门行程与油门限制（Off／Scale／Clip，1–100%）、PID、当前 PID／Rate 配置（1–3，通过 MSP_SELECT_SETTING），以及电池配置（每片电芯最低／警告／最高电压和容量 mAh，通过 MSP_BATTERY_CONFIG / MSP_SET_BATTERY_CONFIG）；还可执行加速度计校准（MSP_ACC_CALIBRATION）、保存 EEPROM、重启或进入 DFU，这些操作都有确认提示，并在飞行器解锁时禁止写入。",
+    "capabilities": [
+      "通过 USB 串口（/dev/ttyACM0..3、/dev/ttyUSB0..3）使用 MSP v1、115200 8N1 连接 Betaflight 飞控",
+      "读取遥测并修改飞手名称、VTX、油门行程、PID、当前 PID／Rate 配置和电池设置；可触发加速度计校准、保存 EEPROM、重启飞控或进入 DFU，执行前会确认，并在解锁状态下禁止写入",
+      "通过 core.display 显示弹出界面，打开期间接管五向摇杆和返回键"
+    ]
+  },
+  "clock": {
+    "name": "时钟",
+    "summary": "用电脑时间或 NTP 设置眼镜时钟。",
+    "description": "通过 DJI 自带的日期服务设置时钟，因此重启后时间仍会保留。网页面板可以把时钟设为电脑时间和 UTC 偏移，也可以通过 NTP 同步；在眼镜上，插件的页面提供“通过 NTP 同步”。仅支持整小时的 UTC 偏移。",
+    "capabilities": [
+      "使用临时配置运行 /system/bin/duss_shell，调用 dji_sys 的 sys_event_set_date，然后恢复原配置并清理调用留下的 flock 文件",
+      "通过 UDP 向 ntp_server 设置发送一次 NTP 查询",
+      "把最近一次结果写入状态文件，供主页和插件页面显示"
+    ]
+  },
+  "dgalants_clock": {
+    "name": "时钟",
+    "summary": "用电脑时间或 NTP 设置眼镜时钟。",
+    "description": "通过 DJI 自带的日期服务设置时钟，因此重启后时间仍会保留。网页面板可以把时钟设为电脑时间和 UTC 偏移，也可以通过 NTP 同步；在眼镜上，插件的页面提供“通过 NTP 同步”。仅支持整小时的 UTC 偏移。模拟 FPV 开启时不可用。",
+    "capabilities": [
+      "使用临时配置运行 /system/bin/duss_shell，通过 DJI 的 2.4 GHz 代理调用 dji_sys 的 sys_event_set_date，然后恢复原配置并清理调用新增的 flock 文件",
+      "读取 DJI 的 2.4 GHz 代理（init.svc.dji_gfsk_agent）是否在运行，以便解释调用被拒绝的原因",
+      "通过 UDP 向 ntp_server 设置发送一次 NTP 查询",
+      "把最近一次结果写入状态文件，供主页和插件页面显示"
+    ]
+  },
+  "crashtest": {
+    "name": "崩溃测试",
+    "summary": "故意让插件崩溃或卡死，以测试回退机制（仅限桌面测试）。",
+    "description": "用于在真实硬件上验证 tinkerglass 的安全性。设置模式后重启插件，确认眼镜会回到原生菜单，并且应用会指出是哪个插件造成的。",
+    "capabilities": []
+  },
+  "maxde_doom": {
+    "name": "Doom",
+    "summary": "在眼镜上运行 Doom。用头部或 RC Motion 3 瞄准，包含共享软件章节。",
+    "description": "在眼镜上运行，而不是在电脑上。Doom 以 320×200 绘制，放大五倍显示在视频画面中央，DJI 的界面保持隐藏。可以用头部、Motion 3 倾斜或摇杆瞄准。摇杆负责行走和横向移动（在 Stick 模式下则负责转向），按下摇杆或 Motion 3 扳机即可开火。轻按 Back 开门，长按 Back 暂停。内含《Knee-Deep in the Dead》，没有声音。此卡片上的 Full WAD 字段可加载你自己拥有的 doom.wad，用来替换共享软件版。",
+    "capabilities": ["在视频画面中全屏运行", "读取按键", "头部追踪"]
+  },
+  "backpack": {
+    "name": "ELRS 背包",
+    "summary": "通过眼镜自带的 Wi-Fi，将头部追踪发给遥控器，并接收遥控器的 VTX 频道、DVR 开关和 OSD 消息。",
+    "description": "眼镜与 ExpressLRS 遥控器通过眼镜自带的 Wi-Fi 通信，无需插线：只需在 tinkerglass 网页应用中设置一次遥控器的 bind phrase。头部追踪：当遥控器的 HT 开关打开时（ExpressLRS Lua > Backpack > HT Enable），眼镜会把头部运动发送给遥控器，由遥控器转交给 EdgeTX 的教练输入或 AUX 通道，与 ExpressLRS 自带的头部追踪器相同；打开该开关会重新居中。配合模拟 FPV 插件使用时：VTX Administrator 的 Send VTx 可以切换模拟频道，遥控器的 DVR 开关可以控制录像，ExpressLRS 的 OSD 消息（例如竞速计时）也会叠加在模拟画面上。开启本插件期间，必须关闭眼镜的 Wi-Fi 和“网络”插件。",
+    "capabilities": [
+      "接管眼镜 Wi-Fi：加载一份关闭日志输出的 DJI 驱动副本来运行（将日志级别和两处逐帧写日志的调用设为无操作，仅在文件与预期一致时执行）；把通道 1 作为无人可加入的隐藏接入点，并通过驱动的工厂命令从 Wi-Fi 芯片内存读取收到的帧；不改动眼镜系统的任何内容",
+      "仅在遥控器 HT 开关打开时，每秒 50 次将头部运动数据（来自眼镜运动传感器，经由 core.hub）发送给遥控器的 Backpack",
+      "配合模拟 FPV 插件时：按遥控器的指示调整模拟频道并开始或停止录像，同时把遥控器的 OSD 消息绘制到模拟画面上"
+    ]
+  },
+  "fwdump": {
+    "name": "固件转储",
+    "summary": "把眼镜的文件系统以文件（rootFS）或原始镜像的形式复制到 SD 卡。",
+    "description": "此插件的页面（更多 → tinkerglass → 插件 → 固件转储）上有两个按钮。rootFS 会把根目录及内部存储中每个文件系统（system、vendor、data……）的文件打包为一个 tar 归档（保留所有者、权限模式和 SELinux 标签）；raw 会把每个文件系统底层块设备的镜像写出，可在电脑上以 ext4 挂载。下方的每个文件系统开关决定要转储哪些内容（除 /blackbox、其多 GB 的 DJI 日志以及 /blackbox/upgrade 外，默认全开）。包含录像的内部媒体分区和 SD 卡始终不会被转储，也绝不会读取虚拟文件系统（/proc、/sys、/dev）。每次转储保存到 SD 卡的 dump/<date>_<kind>/ 中，目录名使用眼镜日期。它会先检查 SD 卡是否已挂载并且有足够空间，只读取眼镜存储，以低优先级运行，不妨碍继续使用眼镜。超出 SD 卡文件系统上限的文件（FAT32 为 4 GB）会被拆成带编号的分卷：用 cat 合并即可。转储包含眼镜 /data 中的设置、配对信息和密钥，请妥善保密。",
+    "capabilities": [
+      "以只读方式读取内部存储上除媒体分区以外的所有文件系统及其块设备（包括 /data）",
+      "在 SD 卡上写入 dump/ 文件夹"
+    ]
+  },
+  "lookup": {
+    "name": "抬头提醒",
+    "summary": "超轻量的头部俯仰与横滚姿态提醒叠层，使用 core.hub 的 IMU（0 次 EW 重绘，0 次 eMMC 写入）。",
+    "description": "通过 core.hub 以 100 Hz 监测 DJI Goggles 3 的头部俯仰角和横滚角，并直接在 gfx0 上绘制超轻量的扫描输出叠层，不会触发 Embedded Wizard 重绘，也不会写入 eMMC 闪存。当头部持续低于设定阈值并超过设定延迟时（带滞回），屏幕顶部边缘会显示柔和的琥珀色光晕；还可选显示标定后的中心地平线准星和柔和压电蜂鸣提示。",
+    "capabilities": [
+      "直接在 gfx0 扫描输出帧缓冲上绘制不可交互的顶部提醒光晕和中性姿态准星，并按相反顺序逐位恢复像素",
+      "订阅 core.hub 的 100 Hz IMU 姿态数据，在不使用 libm 的情况下监测头部俯仰和横滚",
+      "可选通过仅内存的 socket 调用 DJI BuzzerManager::playBack，发出柔和的压电提示音"
+    ]
+  },
+  "network": {
+    "name": "网络",
+    "summary": "让眼镜加入网络：它可以自己开 Wi-Fi 热点，也可以连接现有 Wi-Fi。",
+    "description": "为其他插件建立并关闭网络链路：“屏幕投送”会通过它传输视频。目前链路是 Wi-Fi：眼镜可以在 2.4 或 5 GHz 上开启自己的热点（192.168.4.1），也可以连接现有网络，并可限制到单一频段。它会按需加载 Unisoc 驱动并运行 hostapd 和 dnsmasq（热点模式）或 wpa_supplicant 和 DHCP（加入模式）；如果 DJI 自带的 Wi-Fi 已开启，它会拒绝操作且不改动任何内容。页面顶部开关（更多 → tinkerglass → 插件 → 网络）负责启动和停止（其他操作不会开关它），链路无法建立时页面会说明原因；一旦建立，链路会一直保持，直到你停止它、会话结束、守护进程退出，或连接的网络移出所选频段。程序通过 mods/network/bin/network（up、down、status、signal）请求它，并读取其状态文件；格式见插件 README。热点有默认密码，请修改。",
+    "capabilities": [
+      "管理 Wi-Fi 射频：加载 sprdwl 驱动，运行 hostapd 或 wpa_supplicant、dnsmasq 和 DHCP；DJI 自带 Wi-Fi 开启时拒绝操作",
+      "拥有一个在链路建立期间常驻的独立进程，并在本插件的运行目录中维护状态文件"
+    ]
+  },
+  "osd_fonts": {
+    "name": "OSD 字体",
+    "summary": "选择 OSD 的字体：飞控叠加信息（Betaflight／INAV）和眼镜自身的读数。",
+    "description": "分为两个独立部分。Betaflight 或 INAV 飞控显示的叠加信息由眼镜使用四套位图字体图集（MxDisplayPortBF/INAV HD/Auto）绘制：本插件用自己的字模替换原有图集，并从独立来源获取字形（ASCII 字符）和符号（单位、电池、箭头、人工地平线）：INAV 的 HD 字符集、Betaflight 的 MAX7456 字体（betaflight、clarity、default、bold、digital、large、vision）、高可读性 TTF，或你在应用里转换的字体；符号也可以使用 DJI 自带的图形。“auto”让每种画布保持自己的字体集。眼镜自身的 OSD 文本（电压、电池、计时和码率读数）由四种字型绘制：插件用图集提供字形——INAV 的 24×36 字符集、Atkinson Hyperlegible 或你的字体——并沿用 DJI 的字符间距，DJI 的图标保持不变。其余界面不受影响，也不会写入磁盘，因此切回 DJI 字体后完全恢复原样。",
+    "capabilities": ["更改飞控 OSD 叠加层的字体", "更改眼镜自身 OSD 文本的字体"]
+  },
+  "overlap": {
+    "name": "OverLap",
+    "summary": "把 OverLap iPhone 应用的圈速叠加显示在实时 FPV 画面上。",
+    "description": "把 OverLap iPhone 应用的圈速叠加显示在实时 FPV 画面上：上一圈成绩、与最佳圈的差距、新最佳纪录（薄荷绿）、Land 判定提示，以及比赛保存后的结果（最佳圈对比个人最好成绩、总计、平均、最佳三圈、离散度、每圈一条柱状图）。 工作原理：iPhone 上的 OverLap 应用是计时器。它用手机摄像头在门口计时，或从已连接的 FPVGate、RotorHazard 计时器读取数据，然后通过 Wi-Fi 把每次更新发送到眼镜，本插件把卡片绘制在叠加平面中、位于 DJI 自己的 OSD 下方。 本插件不负责计时，也不连接 FPVGate 或 RotorHazard：它只显示 iPhone 应用发送的内容。因此你需要在 iPhone 上安装 OverLap 应用（App Store 免费），打开其比赛界面，并让手机与眼镜处于同一个 Wi-Fi（“网络”插件的热点，或眼镜加入的网络）。如果使用 FPVGate 或 RotorHazard，请将它们连接到应用（Settings › At the field），而不是连接到眼镜。 打开“网络”，再打开 OverLap，并在应用中进入比赛界面。",
+    "capabilities": [
+      "在眼镜网络中监听 UDP 47810 端口，接收 OverLap 应用的数据",
+      "显示圈速卡片时使用叠加平面（GFX1）：暂时停止 DJI 的 AR 服务，结束后恢复",
+      "开启期间拥有一个独立进程",
+      "把手机发送的卡片布局保存在数据目录中"
+    ]
+  },
+  "pcdisplay": {
+    "name": "PC Display",
+    "summary": "把眼镜当作电脑显示器，通过 USB 传输画面并支持头部追踪。",
+    "description": "在眼镜的视频平面上显示来自电脑的 H.264／HEVC 视频流，使用硬件解码，并把头部朝向回传给电脑。在眼镜上从 更多 → tinkerglass → 插件 → PC Display，按页面第一行的 OK 启动，然后从网页应用或 eyepiece-pc 连接。",
+    "capabilities": ["视频平面", "传输画面时隐藏界面", "接管按键", "头部追踪"]
+  },
+  "qol": {
+    "name": "体验优化",
+    "summary": "过滤烦人的 DJI 弹窗，按需隐藏原生 OSD 杂项，在解锁状态下阻止误触 Real View，并让眼镜保持唤醒。",
+    "description": "针对 DJI Goggles 3 常见烦扰提供独立实时开关：屏蔽相机／视觉传感器／云台校准提示、咨询性空域／警告区横幅、SD 卡提醒、低电量横幅和异常的屈光度弹窗；选择性隐藏原生 DJI OSD 的各个元素，让 Betaflight Canvas OSD 保持整洁；在飞行器解锁时阻止双击误触 Real View（仍可关闭它）；在桌面测试时保持眼镜唤醒而不进入屏保。高严重度告警和安全警告（过热、低电、指南针／IMU／遥控器校准、限飞区／高度区、失控保护、返航）绝不会被屏蔽。通知过滤默认关闭；文本匹配目前仅支持英文和德文说明。所有设置都会立即生效。",
+    "capabilities": [
+      "过滤 dji_glasses 中选定的非关键 DJI 通知横幅和弹窗",
+      "仅通过透明度选择性隐藏指定的原生 DJI OSD 元素和屈光度叠层",
+      "在 O4 飞行器解锁期间阻止双击打开 Real View（仍允许关闭）",
+      "可选择让 DJI 的空闲管理器保持唤醒，从而不启动屏保"
+    ]
+  },
+  "raw_stream_unlocker": {
+    "name": "RAW 码流解锁器",
+    "summary": "将无人机原生 H.264 或 H.265 流提供给 Goggles Live 或 TCP 9100 上的 MPEG-TS 播放器。",
+    "description": "从无线解码器导出已编码的无人机码流。USB Annex B 通过 RNDIS 为 Goggles Live 提供视频，MPEG-TS 可提供给 OBS 和 FFmpeg。请在地面启动和停止。切换时会短暂重启 DJI 媒体服务。停止时也可以刷新眼镜界面。",
+    "capabilities": [
+      "从 DJI 无线解码器输入复制 Annex-B 访问单元",
+      "临时重新启动 DJI 媒体服务，并在停止时恢复",
+      "停止时可刷新眼镜界面",
+      "通过 TCP 9100 端口提供视频，没有身份验证或加密"
+    ]
+  },
+  "realview_wide": {
+    "name": "宽屏 Real View",
+    "summary": "更宽的 Real View：使用前置摄像头全宽度的像素合并读数，并裁切为屏幕上实际显示的画面。",
+    "description": "原生 Real View 只显示传感器窗口中央的 1420×799 区域，约 39×22 度。宽屏会把传感器切换到 2×2 像素合并的全宽读数，并把显示裁切到实际画面：全尺寸下约 54×43 度，居中且无闪烁。本插件会重启相机服务，并把代码仅加载到内存中的 DJI 相机和媒体服务器；切换回原厂设置、插件停止或断电重启后即恢复。想禁止双击打开 Real View，请使用 设置 > 显示 > 双击打开 Real View。",
+    "capabilities": ["更宽的 Real View", "模式变化时重启相机服务", "将代码加载到 DJI 相机和媒体服务器（ptrace）"]
+  },
+  "screencast": {
+    "name": "屏幕投送",
+    "summary": "通过 USB 或网络在电脑上观看无人机视频。",
+    "description": "把眼镜自身的 H.264 实时画面流（无人机视频和 OSD），或无人机的原始 NV12 摄像头画面（不含 OSD）发送到电脑观看或录制：可以通过 tinkerglass 的 USB 视频接口，也可以在“网络”插件的链路建立后通过网络（需先打开“网络”，屏幕投送不会自动启动它）。网络流没有密码或加密：同一网络中的任何人都可以观看。它作为接收端从 DJI 媒体数据服务读取码流，从不写入 DJI 的文件。可用 tg screencast 启动（网络用 tg screencast --serve）或从本面板启动；菜单入口也可启动，再次启动会停止。它与 PC Display 共用 USB 视频接口，同一时间只能使用其中一个。",
+    "capabilities": [
+      "在电脑观看期间订阅 DJI 的 liveview 和无线解码器媒体数据通道（H.264 及无人机源）",
+      "使用 USB 视频接口（同一时间只能有一个程序使用）",
+      "读取“网络”插件的链路状态和地址",
+      "在“网络”链路的地址上开放无需密码的 TCP 端口，以及只在该链路上应答的 UDP 发现端口"
+    ]
+  },
+  "snow": {
+    "name": "雪景",
+    "summary": "用于 DJI Goggles 3 的 30 fps 雪、圣诞、雨和彩纸叠加效果，漂移零闪烁，菜单滚动时会有雪崩，并支持 IMU 头部追踪。",
+    "description": "通过无闪烁的双层直接扫描输出前缓冲修补，在 DJI Goggles 3 界面上绘制轻量的 30 fps 雪、圣诞、雨或彩纸叠层：0 次 Embedded Wizard 重绘，摇杆输入 100% 透传，0 次 eMMC 闪存写入。积雪会逐渐堆积并缓慢融化，随菜单导航在 tinkerglass 和原生 DJI 菜单中平滑滑动；窗口关闭、菜单快速切换或启用可选的 core.hub IMU 头部追踪后摇头时，还会触发雪崩。",
+    "capabilities": [
+      "直接在 GUI 扫描输出帧缓冲上绘制不可交互的雪层，并按相反顺序恢复像素",
+      "读取内存中的可见界面边界和弹窗像素以堆积积雪",
+      "可选订阅 core.hub 的 IMU 姿态，用于随头部摆动的风、俯仰调制和摇头雪崩"
+    ]
+  },
+  "sounds": {
+    "name": "音效",
+    "summary": "自定义眼镜按键音效（轻柔点击、钟声、气泡、木质声或轻巧滴答声）以及蜂鸣器音量。",
+    "description": "用专门设计的蜂鸣器音型替换导航按键声（移动、选择、返回）和连接提示音。警告、录像及其他声音保持原厂音型。音量滑块可以把声音调小，或放大到约两倍；开启“应用到所有声音”（默认）后，音量和关闭开关会作用于所有蜂鸣器声音，包括警告。关闭此项可让警告保持原厂音量且永远不会静音。新的选项或音量立即生效，并播放一次作为试听。",
+    "capabilities": ["通过 DJI 的蜂鸣器播放器播放自定义音符，替换原厂按键声", "缩放或静音 DJI 蜂鸣器播放器发出的所有音符"]
+  },
+  "riebart_stereodoom": {
+    "name": "StereoDoom",
+    "summary": "在眼镜上以立体 3D 运行的 Doom。用头部或 RC Motion 3 瞄准，包含共享软件章节。",
+    "description": "在眼镜上运行，而不是在电脑上。StereoDoom 在 VOP0 和 VOP1 上以原生立体 3D（或 2D）绘制 320×200 画面，DJI 界面保持隐藏。可以用头部、Motion 3 倾斜或摇杆瞄准。摇杆负责行走和横向移动（在 Stick 模式下则负责转向），按下摇杆或 Motion 3 扳机开火。轻按 Back 开门，双击 Back 跳跃，长按 Back 暂停。可在菜单或网页应用中实时调整 Stereo 3D、Eye Separation（IPD）和 Eye Order。内含《Knee-Deep in the Dead》，没有声音。此卡片上的 Full WAD 字段可加载你自己拥有的 doom.wad，用来替换共享软件版。",
+    "capabilities": ["在视频画面中全屏运行", "立体 3D", "读取按键", "头部追踪"]
+  },
+  "template": {
+    "name": "模板",
+    "summary": "开发新插件的起点：包含一个设置项、一个 libc 钩子、一个菜单入口和主页的一行。",
+    "description": "",
+    "capabilities": []
+  },
+  "themes": {
+    "name": "主题",
+    "summary": "为 tinkerglass 控制台和 DJI 菜单提供配套的配色与外观。",
+    "description": "为控制台以及原生界面的强调色、面板背景和边框选择配色（Tinkerglass、Ember、Ocean、Violet、Joshua、Neon）、系统外观（Windows 98、XP Classic、Windows XP、Windows 7、TempleOS、Hannah Montana Linux、Bebian、Ubuntu）或自定义。Windows 风格、TempleOS、Hannah Montana Linux 和 Bebian 还会改变控制台形状：直角或凸起边框、标题栏、复选框和滑块；Windows 7 为半透明。关闭深色模式会为控制台使用对应配色的浅色版本。选择自定义会在网页面板中显示独立颜色选择器。选择“原始”则保持两个界面不变。图片、视频以及警告／错误／状态颜色保持不变。主题更改会立即生效。",
+    "capabilities": ["在内存中更改原生界面的绘制颜色", "动态发布控制台的配色和形状"]
+  }
+}

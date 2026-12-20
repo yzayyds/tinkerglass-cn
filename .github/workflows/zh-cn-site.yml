@@ -1,0 +1,77 @@
+# Rebuild and optionally deploy the community Chinese web UI whenever the
+# upstream main branch (or this fork's UI) changes. Add these repository
+# secrets to enable the free Cloudflare Workers deployment:
+#   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
+# Without them the job still builds and uploads the static site as an artifact.
+#
+# Scheduled workflows run from the repository's default branch. Make the
+# Chinese fork the default (or set this workflow's schedule on it) after
+# importing it into your own GitHub repository.
+name: Chinese site
+on:
+  schedule:
+    - cron: "17,47 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [zh-cn, main]
+permissions:
+  contents: read
+concurrency:
+  group: zh-cn-site
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Bring in the latest upstream UI
+        run: |
+          git config user.name "tinkerglass-cn bot"
+          git config user.email "tinkerglass-cn@users.noreply.github.com"
+          git remote add upstream https://github.com/tinkerglass-org/tinkerglass.git 2>/dev/null || true
+          git fetch --no-tags upstream main
+          node scripts/i18n/sync-upstream.mjs --merge
+      - run: pnpm install --frozen-lockfile
+      - name: Localization tests
+        run: pnpm exec tsx --test host/web/test/zh-cn.test.ts
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Build the upstream device bundle (core only)
+        run: ./tg dev build --core-only --no-cache
+      - name: Build the Chinese static site
+        run: ./tg web --build --bundle="$(ls out/tinkerglass-*.zip)"
+        env:
+          # Set the repository variable TG_MOD_PROXY_URL when a self-hosted
+          # Chinese marketplace proxy is ready. Otherwise use the same public
+          # catalog API as upstream (the page itself stays self-hosted).
+          VITE_TG_MOD_PROXY: ${{ vars.TG_MOD_PROXY_URL || 'https://api.tinkerglass.org' }}
+          VITE_TG_REPO: ${{ github.server_url }}/${{ github.repository }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tinkerglass-zh-cn-site
+          path: host/web/build
+          retention-days: 14
+      - id: cloudflare
+        name: Are Cloudflare deployment secrets configured?
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -n "$TOKEN" ] && [ -n "$ACCOUNT" ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; else
+            echo "::notice::Cloudflare deploy skipped. Add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, or download the site artifact."
+          fi
+      - if: steps.cloudflare.outputs.ok == 'true'
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: host/web
+          wranglerVersion: "4.171.0"
+          command: deploy --config wrangler.zh-cn.jsonc

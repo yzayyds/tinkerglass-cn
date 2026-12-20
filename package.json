@@ -17,7 +17,11 @@
   "scripts": {
     "tg": "node host/cli/src/main.ts",
     "test": "tsx --test --test-force-exit --import=./host/leftovers.ts \"host/**/*.test.ts\" \"device/**/*.test.ts\" \"mods/**/*.test.ts\"",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "zh:catalog": "node scripts/i18n/build-catalog.mjs",
+    "zh:string-inventory": "node scripts/i18n/extract-source.mjs .cache/zh-source-strings.json",
+    "zh:coverage": "tsx scripts/i18n/coverage.ts .cache/zh-source-strings.json",
+    "zh:sync": "node scripts/i18n/sync-upstream.mjs --merge"
   },
   "devDependencies": {
     "@bufbuild/buf": "1.75.0",

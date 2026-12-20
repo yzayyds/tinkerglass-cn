@@ -1,0 +1,157 @@
+// Translation rules for strings with values inside them. Keep these anchored
+// and conservative: an unmatched string intentionally stays in English.
+export type Rule = readonly [pattern: RegExp, replacement: string | ((match: string, ...groups: string[]) => string)];
+
+const themeName: Record<string, string> = { System: "跟随系统", Light: "浅色", Dark: "深色" };
+const duration = (value: string) => value
+  .replace(/(\d+) min(?: (\d+) s)?/g, (_match, minutes, seconds) => seconds ? `${minutes} 分 ${seconds} 秒` : `${minutes} 分钟`)
+  .replace(/(\d+) s\b/g, "$1 秒");
+
+export const rules: Rule[] = [
+  [/^tinkerglass (\S+) is$/, "tinkerglass $1 是"],
+  [/^For DJI Goggles 3 · firmware (.+)$/, "适用于 DJI Goggles 3 · 固件 $1"],
+  [/^DJI Goggles 3 with firmware (.+) \(update with DJI Fly first\)$/, "DJI Goggles 3，固件 $1（请先用 DJI Fly 更新）"],
+  [/^Theme: (System|Light|Dark) \(switch to (System|Light|Dark)\)$/,
+    (_match, current, next) => `主题：${themeName[current]}（切换到${themeName[next]}）`],
+  [/^Untested firmware (.+)$/, "未测试的固件 $1"],
+  [/^SELinux stays enforcing: mods may not work$/, "SELinux 仍处于强制模式：插件可能无法正常工作"],
+  [/^Unknown firmware: mods may not work$/, "未知固件：插件可能无法正常工作"],
+  [/^Untested firmware (.+): mods may not work$/, "未测试的固件 $1：插件可能无法正常工作"],
+  [/^tinkerglass is tested on firmware (\S+) only\. Mods may crash the goggles' menu \(it comes back by itself\) or not work at all\. Updating the goggles to \1 with DJI Fly is the safe choice\.$/,
+    "tinkerglass 仅在固件 $1 上测试过。插件可能导致眼镜菜单崩溃（它会自行恢复），也可能完全无法使用。最稳妥的做法是用 DJI Fly 把眼镜更新到 $1。"],
+  [/^Firmware (.+) is not tested$/, "固件 $1 尚未测试"],
+  [/^update the goggles to (.+) with DJI Fly, then come back\.$/, "请用 DJI Fly 把眼镜更新到 $1，然后返回本页面。"],
+  [/^Not possible on firmware (\S+): start the mods from this app after each power-on\.$/,
+    "无法在固件 $1 上启用开机自启：请在每次开机后于本应用中启动插件。"],
+  [/^about (.+) left$/, (_match, value) => `约 ${duration(value)} 后完成`],
+  [/^([\d.]+ [KM]B) of ([\d.]+ [KM]B)(?: · (.+))?$/, (_match, done, total, rest) =>
+    `${done} / ${total}${rest ? ` · ${rest === "measuring speed…" ? "正在测速…" : rest}` : ""}`],
+  [/^(\d+) s$/, (_match, seconds) => `${seconds} 秒`],
+  [/^(\d+) min(?: (\d+) s)?$/, (_match, minutes, seconds) => seconds ? `${minutes} 分 ${seconds} 秒` : `${minutes} 分钟`],
+  [/^the goggles' menu just restarted: (\d+) s to settle$/, "眼镜菜单刚刚重启：约 $1 秒后稳定"],
+  [/^the mods are running · final check in (\d+) s$/, "插件正在运行 · 最终检查倒计时 $1 秒"],
+  [/^Updating to (.+)…$/, "正在更新到 $1…"],
+  [/^Downgrading to (.+)…$/, "正在降级到 $1…"],
+  [/^The buttons unlock when this is done\. If a mod crashes before then, (.+)\.$/, "完成后按钮会解锁。如果在此之前有插件崩溃，$1。"],
+  [/^The mods stopped \(see Logs\)\.$/, "插件已停止（请查看日志）。"],
+  [/^The mods stopped: (.+)$/, "插件已停止：$1"],
+  [/^The mods started, but stopped before their final check(.*)$/, (_match, tail) => {
+    let rest = tail as string;
+    rest = rest.replace(/ \(most likely (.+?)\)\./, "（最可能的原因：$1）。");
+    rest = rest.replace(" The previous version is back.", " 已恢复上一个版本。");
+    return `插件已启动，但在最终检查前停止${rest}`;
+  }],
+  [/^Select a marketplace variant for (.+)\.$/, "请为 $1 选择一个插件市场版本。"],
+  [/^Select a marketplace version for (.+)\.$/, "请为 $1 选择一个市场发布版本。"],
+  [/^(.+): mod archive exceeds size limit$/, "$1：安装包超出大小限制"],
+  [/^(.+): selected local mod is missing or invalid$/, "$1：所选的本地插件缺失或无效"],
+  [/^(.+): installed locally; uncheck it to remove it, select a marketplace release to replace it, or enable untrusted mods in Developer settings$/,
+    "$1：已安装本地版本；取消勾选即可移除，选择市场发布版本可替换它，或在开发者设置中允许不受信任的插件"],
+  [/^(.+): marketplace catalog changed; select a variant explicitly$/, "$1：插件市场目录已变化，请明确选择一个版本。"],
+  [/^marketplace: yanked(.*)$/, "插件市场：已撤回$1"],
+  [/^installed file missing: (.+)$/, "缺少已安装的文件：$1"],
+  [/^installed file exceeds size limit: (.+)$/, "已安装文件超出大小限制：$1"],
+  [/^(.+) is marked experimental and may behave unexpectedly\.$/, "$1 被标记为实验性，行为可能不符合预期。"],
+  [/^(.+) (?:is|are) marked experimental and may behave unexpectedly\.$/, "$1 被标记为实验性，行为可能不符合预期。"],
+  [/^(.+) (?:does|do) not come from the tinkerglass organization or a maintainer\. Review their sources; mods run with device privileges\.$/,
+    "$1 并非来自 tinkerglass 组织或维护者。请检查其源码；插件以设备权限运行。"],
+  [/^Unchanged \((.+)\)$/, "未变更（$1）"],
+  [/^(\d+) mod(?:s)?$/, "$1 个插件"],
+  [/^Install (\d+) mod(?:s)?$/, "安装 $1 个插件"],
+  [/^(\d+) of (\d+) selected\. The display and menu services come with every install\.$/,
+    "已选择 $1 / $2 项。显示和菜单服务会随每次安装一同提供。"],
+  [/^Show and install untrusted mods: not built in the (.+) organization or trusted by maintainers, including ZIPs and local checkouts \(not recommended; this page session only\)$/,
+    "显示并安装不受信任的插件：不是由 $1 组织构建，也未获维护者认可，包括 ZIP 和本地检出版本（不推荐；仅对本次页面会话生效）"],
+  [/^Show and install untrusted mods: not built in the (.+) organization or trusted by maintainers, including ZIPs and local checkouts \(not recommended; this page session only\)$/,
+    "显示并安装不受信任的插件：不是由 $1 组织构建，也未获维护者认可，包括 ZIP 和本地检出版本（不推荐；仅对本次页面会话生效）"],
+  [/^Firmware (\d[\d.]*|unknown)$/, (_match, version) => version === "unknown" ? "未知固件" : `固件 ${version}`],
+  [/^The goggles' own battery: (\d+) %(, charging)?, ([\d.]+) °C \(the pack's MCU report\)$/,
+    (_match, percent, charging, temperature) => `眼镜自身电量：${percent}%${charging ? "，充电中" : ""}，${temperature} °C（电池包的 MCU 报告）`],
+  [/^(\d+) % · charging$/, "$1% · 充电中"],
+  [/^SD (.+) free$/, "SD 卡剩余 $1"],
+  [/^SD card: (.+) free of (.+)$/, "SD 卡：可用 $1，共 $2"],
+  [/^(\d+)% · (.+) of (.+) in use$/, "$1% · 已用 $2，共 $3"],
+  [/^(\d+)% · (.+) free of (.+)$/, "$1% · 可用 $2，共 $3"],
+  [/^Find them in the goggles' menu until the goggles restart \(this is a try\)\.$/, "在眼镜菜单中可以找到它们，直到眼镜重启（这是一次试用）。"],
+  [/^Find them in the goggles' menu, now and after every power-on\.$/, "在眼镜菜单中可以找到它们，现在以及每次开机后都会加载。"],
+  [/^(.+) details \(opens in a new tab\)$/, "$1 详情（在新标签页中打开）"],
+  [/^Select (local|remote) (.+?)(?: \((.+)\))?$/, (_match, where, name, id) =>
+    `选择${where === "local" ? "本地" : "远程"}插件 ${name}${id ? `（${id}）` : ""}`],
+  [/^updating to (.+)$/, "更新到 $1"],
+  [/^(\d[^\s]*) available$/, "有 $1 可用"],
+  [/^Same mod ID as the installed one from (.+): installing this replaces it$/, "与来自 $1 的已安装插件 ID 相同：安装此插件会替换它。"],
+  [/^Yanked: (.+)$/, "已撤回：$1"],
+  [/^Update available: (.+)$/, "有可用更新：$1"],
+  [/^This site has an older version: (.+)$/, "本站提供了更旧的版本：$1"],
+  [/^Not in this version any more, so the update removes it: (.+)\.$/, "此版本已不再包含以下插件，更新会将其移除：$1。"],
+  [/^Not in this version: (.+)\. It is left out; its settings stay on the goggles\.$/, "此版本不包含 $1。它会被排除，但其设置仍保留在眼镜上。"],
+  [/^Not in this version any more: (.+)\.$/, "此版本已不再包含：$1。"],
+  [/^Try runs this version until the goggles restart; the installed version comes back afterwards\. A persistent update replaces the installed version( and keeps start at power-on)?\.$/,
+    (_match, keeps) => `“试用”会运行此版本直到眼镜重启，之后会恢复已安装版本。永久更新则会替换已安装版本${keeps ? "，并保留开机自启" : ""}。`],
+  [/^Everything is installed anew, as one piece\. Your settings( and start at power-on)? stay as they are\.$/,
+    (_match, boot) => `所有内容都会作为一个整体重新安装。你的设置${boot ? "以及开机自启设置" : ""}会保持不变。`],
+  [/^The goggles' menu is restarting with the mods\.$/, "眼镜菜单正在连同插件一起重启。"],
+  [/^Installed mod metadata: (.+)$/, "已安装插件元数据：$1"],
+  [/^tgd status: no answer \(exit (\d+)\)$/, "tgd 状态查询无响应（退出码 $1）"],
+  [/^(.+) selected\. The display and menu services come with every install\.$/, "已选择 $1。显示和菜单服务会随每次安装一同提供。"],
+  [/^(tinkerglass \S+) · try$/, "$1 · 试用"],
+  [/^Installed mod metadata: tgd status: no answer \(exit (\d+)\)$/, "已安装插件元数据：tgd 状态查询无响应（退出码 $1）"],
+  [/^of (\d+) before it pauses$/, "共 $1 次后暂停"],
+  [/^(\S+) starts in a row didn't run (\d+) s without trouble$/, (_match, count, seconds) =>
+    `连续 ${countWord(count)} 次启动均未能在 ${seconds} 秒内正常运行`],
+  [/^(\S+) starts in a row failed to run (\d+) s without trouble \(a crash, a hang, or a power cut or switch-off in that time\)$/,
+    (_match, count, seconds) => `连续 ${countWord(count)} 次启动均未能在 ${seconds} 秒内正常运行（可能是崩溃、卡死，或期间断电、关机）`],
+  [/^Turned off until you switch it on again (.+)$/, (_match, where) => `已关闭，直到你再次手动开启（${where === "here" ? "在此处" : where}）`],
+  [/^On: the mods start by themselves at every normal power-on, about 20 s in, after the stock menu\.$/,
+    "已开启：每次正常开机后约 20 秒，原生菜单出现后插件会自动启动。"],
+  [/^Skipped: (.+)$/, "已跳过：$1"],
+  [/^Failed: (.+)$/, "失败：$1"],
+  [/^Not built in the (.+) organization or trusted by maintainers; shown because untrusted mods are allowed in Developer settings\.$/,
+    "不是由 $1 组织构建，也未获维护者认可；因为开发者设置中允许了不受信任的插件，所以才会显示。"],
+  [/^Showing (\d+) of (\d+) mods$/, "显示 $1 / $2 个插件"],
+  [/^(\d+) mods? selected$/, "已选择 $1 个插件"],
+  [/^Update all \((\d+)\)$/, "全部更新（$1）"],
+  [/^Use (v\d\S*)$/, "使用 $1"],
+  [/^Update available: (\S+) \(installed: (\S+)\)$/, "有可用更新：$1（已安装：$2）"],
+  [/^Keep (\S+)$/, "保留 $1"],
+  [/^Install (v\d\S*)$/, "安装 $1"],
+  [/^Untrusted \((\d+)\)$/, "未受信任（$1）"],
+  [/^v(\S+) \((latest|installed)(?:, (latest|installed))?\)$/, (_match, version, one, two) =>
+    `v${version}（${label(one)}${two ? "，" + label(two) : ""}）`],
+  [/^v(\S+) \(local\)$/, "v$1（本地）"],
+  [/^v(.+) \(not compatible\)$/, "v$1（不兼容）"],
+  [/^(\d+) stars?$/, "$1 个星标"],
+  [/^(\d+) downloads? served by this marketplace$/, "由此插件市场提供的下载量：$1"],
+  [/^It turned itself off: (\S+) starts in a row didn't run (\d+) s without trouble\.$/, (_match, count, seconds) =>
+    `它已自动关闭：连续 ${countWord(count)} 次启动均未能在 ${seconds} 秒内正常运行。`],
+  [/^It turned itself off: the boot hook is missing \(DJI cleared the cache\)\.$/, "它已自动关闭：缺少开机启动钩子（DJI 清除了缓存）。"],
+  [/^It turned itself off: the goggles' firmware changed since the install\.$/, "它已自动关闭：安装之后眼镜固件发生了变化。"],
+  [/^← All mods$/, "← 全部插件"],
+  [/^← Back to app$/, "← 返回应用"],
+  [/^(.+): GitHub$/, (_match, name) => `${name}：GitHub`],
+  [/^(.+): Website$/, (_match, name) => `${name}：网站`],
+  [/^([^:]+): email$/, (_match, name) => `${name}：电子邮件`],
+  [/^Each mod lives in its own repository\. Only mods from the (.+) organization or trusted by maintainers are shown by default\.$/,
+    "每个插件都位于各自的仓库中。默认只显示来自 $1 组织或获得维护者认可的插件。"],
+  [/^(\d+) attestations?\. Not trusted: no attestation from the (.+) organization or a tinkerglass maintainer$/,
+    "$1 份构建证明。未受信任：没有来自 $2 组织或 tinkerglass 维护者的证明。"],
+  [/^Not trusted: no attestation from the (.+) organization or a tinkerglass maintainer$/,
+    "未受信任：没有来自 $1 组织或 tinkerglass 维护者的证明。"],
+  [/^(\d+) attestations?\. Build attestations \(not verified here\)$/, "$1 份构建证明。构建证明（未在此处验证）。"],
+  [/^Trusted: built by GitHub Actions in the (.+) organization$/, "受信任：由 $1 组织中的 GitHub Actions 构建。"],
+  [/^Trusted: attested by a tinkerglass maintainer$/, "受信任：已由 tinkerglass 维护者证明。"],
+  [/^Trusted: built by GitHub Actions in the (.+) organization; attested by a tinkerglass maintainer$/,
+    "受信任：由 $1 组织中的 GitHub Actions 构建，并由 tinkerglass 维护者证明。"],
+  [/^(\d+) chosen alpha mods? (?:is|are) not listed while Developer mode is off, and (?:is|are) installed with the rest\.$/,
+    "已选择的 $1 个 alpha 插件因开发者模式关闭而未在此列出，但仍会随其他插件一起安装。"],
+  [/^natartos(?: (\S+))? is on the goggles\.$/, (_match, version) => `眼镜上装有 natartos${version ? ` ${version}` : ""}。`],
+];
+
+function countWord(value: string): string {
+  const numbers: Record<string, string> = { no: "0", one: "1", two: "2", three: "3", four: "4" };
+  return numbers[value] ?? value;
+}
+
+function label(value: string): string {
+  return value === "latest" ? "最新" : "已安装";
+}

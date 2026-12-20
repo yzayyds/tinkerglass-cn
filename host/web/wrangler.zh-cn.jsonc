@@ -1,0 +1,10 @@
+// Static-only Cloudflare Worker for the community Chinese site. Its URL is a
+// free workers.dev address until the owner attaches a custom domain. No
+// official tinkerglass.org host or Cloudflare account is referenced.
+{
+  "name": "tinkerglass-cn",
+  "compatibility_date": "2026-12-03",
+  "assets": { "directory": "./build" },
+  "workers_dev": true,
+  "preview_urls": false
+}

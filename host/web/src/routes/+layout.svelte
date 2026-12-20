@@ -13,13 +13,18 @@
   import { nextThemeMode, themeColorFor, themeLabel } from "#web/theme.ts";
   import { theme } from "#web/theme.svelte.ts";
   import { updates } from "#web/update.svelte.ts";
+  import { startChineseTranslation } from "#web/zh-cn/index.ts";
   let { children } = $props();
 
   onMount(() => {
     const stopTheme = theme.start();
+    const stopChinese = startChineseTranslation();
     updates.idle = () => !app.dev && !app.busy;   // nothing connected, nothing running: a switch costs nothing
     void updates.start();
-    return stopTheme;
+    return () => {
+      stopTheme();
+      stopChinese();
+    };
   });
   // phones: the firmware warning stays on screen, its explanation opens on a tap
   let explain = $state(typeof matchMedia === "undefined" || matchMedia("(min-width: 600px)").matches);

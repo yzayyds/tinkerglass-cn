@@ -1,0 +1,316 @@
+[
+  {
+    "id": "aircraft_list",
+    "source": "https://github.com/tinkerglass-org/tinkerglass-mod-aircraft-list",
+    "tag": "v1.1.3",
+    "name": "Aircraft List",
+    "summary": "Hide aircraft you don't fly from the goggles' Select Aircraft list.",
+    "description": "Each aircraft in the list has a switch (More → tinkerglass → Mods → Aircraft List); switch it off and the row is no longer shown. Only the list changes: the goggles still pair with and switch to every aircraft, from the remote controller too, and the aircraft the list marks as selected stays in it even when it is switched off (while Analog is on, ANALOG is the one marked; with every aircraft off, the selected one stays). Rows other mods add, like Analog's ANALOG, stay too. Changes apply the next time the list opens.",
+    "capabilities": [
+      "changes which rows DJI's Select Aircraft list shows"
+    ]
+  },
+  {
+    "id": "analog",
+    "source": "https://github.com/tinkerglass-org/tinkerglass-mod-analog",
+    "tag": "v0.7.0",
+    "name": "Analog FPV",
+    "summary": "Analog 5.8 GHz video, received by the goggles' own radio.",
+    "description": "Analog video via the goggles' own O4 radio, no receiver module. Combines all four antennas (maximum-ratio combining) for a steadier picture on weak links. Band search lists active channels. Adds ANALOG to the Select Aircraft menu. Stable: Goggles 3, firmware 01.00.1600 only.",
+    "capabilities": [
+      "restarts the goggles' O4 radio with a small receive program in its RAM while analog is on, and with DJI's firmware afterwards",
+      "switches off the goggles' 2.4 GHz link to DJI's remotes while analog is on",
+      "adds an ANALOG row to the stock Select Aircraft menu",
+      "records what the goggles show with their own recorder while analog is on",
+      "sets DJI's recorder to the camera's frame rate for each analog recording and gives it back after, and rewrites the frame times of its own analog recordings on the SD card in place",
+      "changes one instruction in the memory of DJI's media service during an analog recording, so that it records every field (60 or 50 a second), and puts it back after",
+      "hides the O4 link, what the OSD shows of an aircraft and the connection messages while analog is on",
+      "moves the panel's pixel clock by up to 100 millionths through /dev/mem while an analog picture is shown, so that the panel follows the camera, and puts it back after",
+      "keeps the goggles awake while analog is on",
+      "answers DJI's repeated question for the last O4 background clip from memory while analog is on, which saves CPU",
+      "ignores the double tap for DJI's camera view while analog is on, and closes the view before analog starts",
+      "adds an Analog FPV page to the tinkerglass console's Mods, the channel list first, and a row on its Home",
+      "takes the joystick pushed up over the analog picture for a quick bar of band, channel, frequency and signal",
+      "shows a reception HUD of antennas, signal bars and channel over the analog picture, through core.display's overlay card"
+    ]
+  },
+  {
+    "id": "background",
+    "source": "https://github.com/tinkerglass-org/tinkerglass-mod-background",
+    "tag": "v4.6.1",
+    "name": "Background",
+    "summary": "A calm background for the home screen, drawn on the goggles, or your own picture.",
+    "description": "Choose the home screen background on the goggles (More → tinkerglass → Mods → Background): the tinkerglass mark on contour lines, Aurora, Stars or Contours, all dark and quiet behind the menus, shipped as pictures with the mod; your own picture (pick it in the app, it is converted to a 1920×1080 JPEG in the browser); or DJI's. The stock pictures stay untouched.",
+    "capabilities": [
+      "replaces reads of the stock background picture",
+      "keeps your own picture in its data folder"
+    ]
+  },
+  {
+    "id": "bfconfig",
+    "source": "https://github.com/kalabayevaltair/tinkerglass-mod-bfconfig",
+    "tag": "v0.2.1",
+    "name": "BF Configurator",
+    "summary": "Native Betaflight configurator over USB MSP for DJI Goggles 3.",
+    "description": "Connects directly to a Betaflight flight controller over USB serial (MSP v1 at 115200 8N1) using a lightweight native C UI driven by the goggles' 5-way joystick. Live Status telemetry auto-refreshes at ~1.67 Hz (pausing automatically on other tabs, hidden popups, or MSP writes, with a session Auto-refresh toggle and manual Refresh); inspect FC version, battery voltage, and arming disable flags; edit Pilot / Craft Name (MSP_NAME / MSP_SET_NAME), VTX band/channel/power/Pit Mode, Rates & Throttle Limit (Off/Scale/Clip, 1-100%), PIDs, active PID/Rate profiles (1-3 via MSP_SELECT_SETTING), and Battery Config (Min/Warn/Max cell V & Capacity mAh via MSP_BATTERY_CONFIG / MSP_SET_BATTERY_CONFIG); and run Accelerometer Calibration (MSP_ACC_CALIBRATION), EEPROM save, Reboot, or DFU with confirmation and an armed-state write interlock.",
+    "capabilities": [
+      "connects to a Betaflight flight controller over USB serial (/dev/ttyACM0..3, /dev/ttyUSB0..3) using MSP v1 at 115200 8N1",
+      "reads telemetry and modifies Pilot Name, VTX, Rates, PID, active PID/Rate profiles, and Battery settings, and triggers Accelerometer Calibration, EEPROM save, FC reboot, or DFU with confirmation and an armed-state write interlock",
+      "renders a popup UI through core.display and takes the 5-way joystick and Back button while open"
+    ]
+  },
+  {
+    "id": "clock",
+    "source": "https://github.com/dmitrii-galantsev/tinkerglass-mod-clock",
+    "tag": "v0.1.0",
+    "name": "Clock",
+    "summary": "Set the goggles' clock to your computer's time or over NTP.",
+    "description": "Sets the clock through DJI's own date service, so the time survives a reboot. The web panel sets it to your computer's time and UTC offset or syncs over NTP; on the goggles, the mod's page has Sync over NTP. Whole-hour UTC offsets only.",
+    "capabilities": [
+      "runs /system/bin/duss_shell with a temporary config to call dji_sys's sys_event_set_date, then restores the previous config and removes the flock files the call left",
+      "sends one NTP query over UDP to the ntp_server setting",
+      "writes its last result to a status file for Home and its page"
+    ]
+  },
+  {
+    "id": "dgalants_clock",
+    "source": "https://github.com/dmitrii-galantsev/tinkerglass-mod-clock",
+    "tag": "v0.1.1",
+    "name": "Clock",
+    "summary": "Set the goggles' clock to your computer's time or over NTP.",
+    "description": "Sets the clock through DJI's own date service, so the time survives a reboot. The web panel sets it to your computer's time and UTC offset or syncs over NTP; on the goggles, the mod's page has Sync over NTP. Whole-hour UTC offsets only. Does not work while Analog FPV is on.",
+    "capabilities": [
+      "runs /system/bin/duss_shell with a temporary config to call dji_sys's sys_event_set_date through DJI's 2.4 GHz agent, then restores the previous config and removes the flock files the call added",
+      "reads whether DJI's 2.4 GHz agent runs (init.svc.dji_gfsk_agent) to explain a refused call",
+      "sends one NTP query over UDP to the ntp_server setting",
+      "writes its last result to a status file for Home and its page"
+    ]
+  },
+  {
+    "id": "crashtest",
+    "source": "https://github.com/tinkerglass-org/tinkerglass-mod-crashtest",
+    "tag": "v1.0.2",
+    "name": "Crash Test",
+    "summary": "Crashes or hangs on purpose to test the fallbacks (bench only).",
+    "description": "For validating tinkerglass's safety on hardware. Set the mode, restart the mods and check that the goggles return to the stock menu and the app names this mod.",
+    "capabilities": []
+  },
+  {
+    "id": "maxde_doom",
+    "source": "https://github.com/tinkerglass-org/tinkerglass-mod-doom",
+    "tag": "v0.9.2",
+    "name": "Doom",
+    "summary": "Doom on the goggles. Aim with your head or an RC Motion 3. Shareware episode included.",
+    "description": "Runs on the goggles, not on a PC. Doom draws 320×200, scaled five times into the middle of the video plane, and DJI's interface stays hidden. Aim with your head, the Motion 3 tilt, or the stick. The stick walks and strafes (or turns in Stick mode). Pressing the stick or the Motion 3 trigger fires. A tap on Back opens doors, holding Back pauses. Knee-Deep in the Dead is included. No sound. The Full WAD field on this card takes a doom.wad you own and replaces the shareware.",
+    "capabilities": [
+      "fullscreen on the video plane",
+      "reads the buttons",
+      "head tracking"
+    ]
+  },
+  {
+    "id": "backpack",
+    "source": "https://github.com/floriansv35/tinkerglass-mod-backpack",
+    "tag": "v0.2.0",
+    "name": "ELRS Backpack",
+    "summary": "Head tracking to the radio, and the radio's VTx channel, DVR switch and OSD messages, over the goggles' own Wi-Fi.",
+    "description": "The goggles and an ExpressLRS radio talk over the goggles' own Wi-Fi, with nothing to plug in: set the radio's bind phrase once in the tinkerglass web app. Head tracking: while the radio's HT switch is on (ExpressLRS Lua > Backpack > HT Enable), the goggles send the head's movement to the radio, which hands it to EdgeTX's trainer inputs or to AUX channels, as ExpressLRS's own head trackers do; turning the switch on recenters. With the Analog FPV mod also: VTX Administrator's Send VTx changes the analog channel, the radio's DVR switch records, and ExpressLRS OSD messages (a race timer's, say) show over the analog picture. While it is on, the goggles' Wi-Fi and the Network mod must be off.",
+    "capabilities": [
+      "takes the goggles' Wi-Fi: loads a copy of DJI's driver with its logging turned off (its log level, and the two calls that log every frame sent, made no-ops; only if the file matches what is expected), holds channel 1 as a hidden access point nobody can join, and reads the received frames from the Wi-Fi chip's memory with the driver's factory command; nothing on the goggles' system is changed",
+      "sends the head's movement (from the goggles' motion sensor, through core.hub) to the radio's backpack 50 times a second, only while the radio's HT switch is on",
+      "with the Analog FPV mod: tunes its channel and starts or stops its recording when the radio says so, and draws the radio's OSD messages over the analog picture"
+    ]
+  },
+  {
+    "id": "fwdump",
+    "source": "https://github.com/m00nyone/tinkerglass-mod-fwdump",
+    "tag": "v1.0.2",
+    "name": "Firmware Dump",
+    "summary": "Copies the goggles' filesystems to the SD card, as files (rootFS) or as raw images.",
+    "description": "Two buttons on its page (More → tinkerglass → Mods → Firmware Dump). rootFS writes the files of the root and of every filesystem on the internal storage (system, vendor, data, …) as one tar archive (owners, modes and SELinux labels kept); raw writes an image of the block device under each of them, which a PC mounts as ext4. A switch per filesystem below them picks what is dumped (all on but /blackbox, DJI's logs of several GB, and /blackbox/upgrade). The internal media partition with the recordings and the SD card are always left out, and virtual filesystems (/proc, /sys, /dev) are never read. Each dump goes to dump/<date>_<kind>/ on the SD card, named after the goggles' date. It checks that an SD card is mounted and has room first, only reads the goggles' storage, and runs at low priority while the goggles stay usable. Files larger than the card's filesystem allows (4 GB on FAT32) are split into numbered parts: join them with cat. The dump holds your goggles' own settings, pairings and keys from /data: keep it private.",
+    "capabilities": [
+      "reads every filesystem on the internal storage but the media partition, and their block devices (read-only), /data included",
+      "writes the dump/ folder on the SD card"
+    ]
+  },
+  {
+    "id": "lookup",
+    "source": "https://github.com/kalabayevaltair/tinkerglass-mod-lookup",
+    "tag": "v1.0.0",
+    "name": "Look Up",
+    "summary": "Ultra-lightweight head-pitch & roll posture reminder overlay using core.hub IMU (0 EW redraws, 0 eMMC writes).",
+    "description": "Monitors DJI Goggles 3 head pitch and roll at 100 Hz via core.hub and draws an ultra-lightweight direct scanout overlay on gfx0 with zero Embedded Wizard redraws and zero eMMC flash writes. Shows a soft amber top-edge glow when your head stays tilted down past the configured threshold and delay (with hysteresis), an optional center-point horizon reticle showing calibrated neutral pitch and roll, and an optional soft piezo beep.",
+    "capabilities": [
+      "draws a non-interactive top-edge alert glow and neutral-level reticle directly on gfx0 scanout framebuffer with reverse-order bit-for-bit pixel restore",
+      "subscribes to core.hub 100 Hz IMU attitude to monitor head pitch and roll without libm",
+      "optionally emits a soft piezo reminder chime via DJI BuzzerManager::playBack over a RAM-only socket"
+    ]
+  },
+  {
+    "id": "network",
+    "source": "https://github.com/tinkerglass-org/tinkerglass-mod-network",
+    "tag": "v0.3.2",
+    "name": "Network",
+    "summary": "The goggles on a network: their own Wi-Fi hotspot, or a Wi-Fi network they join.",
+    "description": "Brings a network link up and takes it down again, for other mods: Screen Cast streams over it. Today the link is Wi-Fi: a hotspot (the goggles host their own network, 192.168.4.1) on 2.4 or 5 GHz, or a network they join, optionally kept to one band. It loads the Unisoc driver when it is not loaded, runs hostapd and dnsmasq (hotspot) or wpa_supplicant and DHCP (join), and refuses, touching nothing, while DJI's own Wi-Fi is on. The switch at the top of its page (More → tinkerglass → Mods → Network) starts and stops it (nothing else turns it on or off), and the page says why when a link does not come up; once up it stays up until you stop it, the session ends, its daemon dies, or a joined network moves out of the band. Programs ask it through mods/network/bin/network (up, down, status, signal) and read its state file; the format is in the mod's README. The hotspot has a default password: change it.",
+    "capabilities": [
+      "the Wi-Fi radio (loads the sprdwl driver, runs hostapd or wpa_supplicant, dnsmasq and DHCP, and refuses while DJI's own Wi-Fi is on)",
+      "a process of its own that stays while the link is up, and a state file in this mod's run folder"
+    ]
+  },
+  {
+    "id": "osd_fonts",
+    "source": "https://github.com/tinkerglass-org/tinkerglass-mod-osd-fonts",
+    "tag": "v0.4.1",
+    "name": "OSD Fonts",
+    "summary": "Choose the typefaces of the OSD: the flight controller's overlay (Betaflight / INAV) and the goggles' own readouts.",
+    "description": "Two independent parts. The overlay a Betaflight or INAV flight shows is drawn by the goggles from four bitmap font atlases (MxDisplayPortBF/INAV HD/Auto): the mod serves its own sheets in their place, and takes the typeface (the ASCII cells) and the symbols (units, batteries, arrows, artificial horizon) from independent sources: INAV's HD character set, Betaflight's MAX7456 fonts (betaflight, clarity, default, bold, digital, large, vision), a hyperlegible TTF, or your own font converted in the app - and, for the symbols, DJI's own art. 'auto' keeps each canvas in its own set. The goggles' own OSD text (the voltage, battery, timer and bitrate readouts) is drawn from four font faces: the mod serves their glyphs from an atlas - INAV's 24x36 set, Atkinson Hyperlegible or your own font - with DJI's spacing, and DJI's icons stay. The rest of the UI is not touched, and nothing is written to disk, so switching back to DJI's is exact.",
+    "capabilities": [
+      "changes the typeface of the flight controller's OSD overlay",
+      "changes the typeface of the goggles' own OSD text"
+    ]
+  },
+  {
+    "id": "overlap",
+    "source": "https://github.com/juliensnz/tinkerglass-mod-overlap",
+    "tag": "v0.4.1",
+    "name": "OverLap",
+    "summary": "Lap times from the OverLap iPhone app (camera, FPVGate or RotorHazard) over the live video.",
+    "description": "Shows the lap times of the OverLap iPhone app over the live FPV feed: the last lap, the gap to your best, new bests in mint, the Land call, and the race's result once it is saved (best lap against your PB, total, average, best 3, spread, a bar per lap).\n\nHow it works: the OverLap app on your iPhone is the lap timer. It times the laps itself, with the phone's camera at the gate, or takes them from an FPVGate or RotorHazard timer it is connected to. The app then sends each update to the goggles over Wi-Fi, and this mod draws the card on the overlay plane, under DJI's own OSD.\n\nThe mod does not time anything and does not talk to FPVGate or RotorHazard: it only shows what the iPhone app sends. So you need the OverLap app (free on the App Store), with its race screen open, on the same Wi-Fi as the goggles (the Network mod's hotspot, or a network the goggles joined). If you use FPVGate or RotorHazard, connect it to the app (Settings › At the field), not to the goggles.\n\nTurn Network on, then OverLap, and open the race screen in the app.",
+    "capabilities": [
+      "listens on UDP port 47810 on the goggles' network for the OverLap app",
+      "the overlay plane (GFX1) while a lap card shows: stops DJI's AR service then and restores it after",
+      "a process of its own while switched on",
+      "keeps the card layout the phone sent in its data folder"
+    ]
+  },
+  {
+    "id": "pcdisplay",
+    "source": "https://github.com/tinkerglass-org/tinkerglass-mod-pcdisplay",
+    "tag": "v0.5.3",
+    "name": "PC Display",
+    "summary": "Use the goggles as a PC monitor over USB, with head tracking.",
+    "description": "Shows an H.264/HEVC stream from the PC on the goggles' video plane with hardware decoding, and sends the head orientation back. Start it from More → tinkerglass → Mods → PC Display with OK on the page's first row, then connect from the web app or eyepiece-pc.",
+    "capabilities": [
+      "video plane",
+      "hides the UI while streaming",
+      "grabs the buttons",
+      "head tracking"
+    ]
+  },
+  {
+    "id": "qol",
+    "source": "https://github.com/tinkerglass-org/tinkerglass-mod-qol",
+    "tag": "v0.1.0",
+    "name": "Quality of Life",
+    "summary": "Filter annoying DJI popups, selectively hide stock OSD clutter, block accidental Real View taps while armed, and keep the goggles awake.",
+    "description": "Independent live toggles for common DJI Goggles 3 annoyances: suppress camera/vision/gimbal calibration notices, advisory airspace/warning-zone banners, SD card nags, low-power banners, and phantom diopter popups; selectively hide individual stock DJI OSD elements so Betaflight Canvas OSD stays clean; block accidental double-tap Real View while armed (still lets you close it); and keep the goggles awake without screensaver on the bench. High-severity alerts and safety warnings (overheating, low battery, compass/IMU/RC calibration, restricted/altitude zones, failsafe, RTH) are never suppressed. Notification filters are off by default; text matching currently targets English and German captions. All settings apply live.",
+    "capabilities": [
+      "filters selected non-critical DJI notification banners and popups in dji_glasses",
+      "selectively hides chosen stock DJI OSD elements and diopter overlays via opacity only",
+      "blocks double-tap Real View while an O4 aircraft is armed (still allows closing it)",
+      "optionally keeps DJI's idle manager awake so the screensaver does not start"
+    ]
+  },
+  {
+    "id": "raw_stream_unlocker",
+    "source": "https://github.com/felizey/tinkerglass-mod-raw-stream",
+    "tag": "v0.1.4",
+    "name": "RAW stream unlocker",
+    "summary": "The drone's native H.264 or H.265 for Goggles Live or MPEG-TS players on TCP 9100.",
+    "description": "Exports the encoded drone feed from the wireless decoder. USB Annex B serves Goggles Live over RNDIS. MPEG-TS serves OBS and FFmpeg. Start and stop on the ground. Switching briefly restarts DJI media. Stopping can also refresh the goggles' interface.",
+    "capabilities": [
+      "copies Annex-B access units from DJI's wireless decoder input",
+      "temporarily relaunches the DJI media service and restores it on stop",
+      "can refresh the goggles' interface when stopping",
+      "serves video over TCP port 9100 without authentication or encryption"
+    ]
+  },
+  {
+    "id": "realview_wide",
+    "source": "https://github.com/tinkerglass-org/tinkerglass-mod-realview-wide",
+    "tag": "v0.6.0",
+    "name": "Real View wide",
+    "summary": "A wider Real View: the front cameras' full-width binned readout, cropped to the real image on the display.",
+    "description": "Stock Real View shows the centre 1420 x 799 of the sensor window: about 39 x 22 degrees. Wide switches the sensor to its 2x2-binned full-width readout and crops the display to the real image: about 54 x 43 degrees at full size, centred, no flicker. The mod restarts the camera and loads its code into DJI's camera and media server, in memory only; stock comes back with the setting, when the mod stops, or with a power cycle. To stop the double tap from opening Real View, use Settings > Display > Double tap opens Real View.",
+    "capabilities": [
+      "wider Real View",
+      "restarts the camera service when the mode changes",
+      "loads code into DJI's camera and media server (ptrace)"
+    ]
+  },
+  {
+    "id": "screencast",
+    "source": "https://github.com/tinkerglass-org/tinkerglass-mod-screencast",
+    "tag": "v0.4.1",
+    "name": "Screen Cast",
+    "summary": "Watch the drone's video on a PC over USB or the network.",
+    "description": "Sends the goggles' own H.264 liveview stream (drone video and OSD), or the drone's camera picture as raw NV12 frames without OSD, to a PC, to watch or record it: over the tinkerglass USB video interface, or over the network while the Network mod's link is up (switch Network on first; Screen Cast does not start it). The network stream has no password or encryption: anyone on that network can watch it. It reads the streams from DJI's media data service as a receiver, and never writes to DJI's files. Start it with tg screencast (tg screencast --serve for the network) or from this panel; the menu entry starts it and, started again, stops it. It shares the USB video interface with PC Display: one of them at a time.",
+    "capabilities": [
+      "subscribes to DJI's liveview and wireless-decoder media data channels while a PC watches (H.264 and drone sources)",
+      "the USB video interface (one program at a time)",
+      "reads the Network mod's link status and address",
+      "a TCP port on the Network link's address with no password, and a UDP discovery port that answers only on that link"
+    ]
+  },
+  {
+    "id": "snow",
+    "source": "https://github.com/kalabayevaltair/tinkerglass-mod-snow",
+    "tag": "v2.0.0",
+    "name": "Snow",
+    "summary": "30 fps Snow, Xmas, Rain & Confetti overlay for DJI Goggles 3 with zero-flicker drifts, menu scroll avalanches, and IMU head-tracking.",
+    "description": "Draws a lightweight 30 fps Snow, Xmas, Rain, or Confetti overlay over the DJI Goggles 3 UI via zero-flicker two-layer direct scanout front-buffer patching with 0 Embedded Wizard redraws, 100% joystick passthrough, and 0 eMMC flash writes. Snowdrifts accumulate, gently melt over time, slide smoothly with menu navigation in both tinkerglass and stock DJI menus, and avalanche when windows close, menus flick rapidly, or you shake your head with optional core.hub IMU head-tracking.",
+    "capabilities": [
+      "draws a non-interactive snow layer directly on the GUI scanout framebuffer with reverse-order pixel restore",
+      "reads visible UI bounds and popup pixels in RAM to accumulate snowdrifts",
+      "optionally subscribes to core.hub IMU attitude for head-tracked wind sway, pitch modulation, and shake avalanches"
+    ]
+  },
+  {
+    "id": "sounds",
+    "source": "https://github.com/tinkerglass-org/tinkerglass-mod-sounds",
+    "tag": "v1.3.1",
+    "name": "Sounds",
+    "summary": "Choose how the goggles' button clicks sound (soft clicks, chimes, bubbles, wood or a quiet tick) and how loud the buzzer is.",
+    "description": "Replaces the navigation clicks (move, select, back) and the connected chime with designed buzzer patterns. Warnings, recording and every other sound keep their stock pattern. A volume slider makes the sounds quieter or up to about twice as loud; with Apply to all sounds on (the default) the volume and Off cover every buzzer sound, warnings included. Turn it off to keep warnings at the stock volume and never silent. A new choice or volume applies at once and plays once as a preview.",
+    "capabilities": [
+      "plays its own notes through DJI's buzzer player instead of the stock clicks",
+      "scales or silences every note DJI's buzzer player plays"
+    ]
+  },
+  {
+    "id": "riebart_stereodoom",
+    "source": "https://github.com/riebart/tinkerglass-mod-stereodoom",
+    "tag": "v0.1.0",
+    "name": "StereoDoom",
+    "summary": "Doom on the goggles in stereoscopic 3D. Aim with your head or an RC Motion 3. Shareware episode included.",
+    "description": "Runs on the goggles, not on a PC. StereoDoom draws 320×200 in native stereoscopic 3D across VOP0 and VOP1 (or 2D), and DJI's interface stays hidden. Aim with your head, the Motion 3 tilt, or the stick. The stick walks and strafes (or turns in Stick mode). Pressing the stick or the Motion 3 trigger fires. A tap on Back opens doors, double-tapping Back jumps, and holding Back pauses. Tune Stereo 3D, Eye Separation (IPD), and Eye Order live from the menu or web app. Knee-Deep in the Dead is included. No sound. The Full WAD field on this card takes a doom.wad you own and replaces the shareware.",
+    "capabilities": [
+      "fullscreen on the video plane",
+      "stereoscopic 3d",
+      "reads the buttons",
+      "head tracking"
+    ]
+  },
+  {
+    "id": "template",
+    "source": "https://github.com/tinkerglass-org/tinkerglass-mod-template",
+    "tag": "v1.0.2",
+    "name": "Template",
+    "summary": "Starting point for new mods: a setting, a libc hook, a menu entry and a row on Home.",
+    "description": "",
+    "capabilities": []
+  },
+  {
+    "id": "themes",
+    "source": "https://github.com/tinkerglass-org/tinkerglass-mod-themes",
+    "tag": "v0.2.0",
+    "name": "Themes",
+    "summary": "Matching color palettes and looks for the tinkerglass console and DJI menus.",
+    "description": "Choose a palette (Tinkerglass, Ember, Ocean, Violet, Joshua, Neon), a system look (Windows 98, XP Classic, Windows XP, Windows 7, TempleOS, Hannah Montana Linux, Bebian, Ubuntu) or Custom for the console and the stock UI's accents, panel backgrounds and borders. The Windows looks, TempleOS, Hannah Montana Linux and Bebian also change the console's shapes: square or raised edges, a title band, check boxes and trackbars; Windows 7 is translucent. Dark mode off gives the console the light variant of a palette. Custom reveals individual color pickers in the web panel. Original leaves both UIs unchanged. Pictures, video and warning/error/status colors stay unchanged. Theme changes apply live.",
+    "capabilities": [
+      "recolors stock UI drawing colors in memory",
+      "publishes the console color palette and shapes dynamically"
+    ]
+  }
+]
