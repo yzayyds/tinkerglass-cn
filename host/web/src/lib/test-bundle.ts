@@ -3,6 +3,7 @@
 // The marker lives only in this tab's sessionStorage; ordinary installs keep
 // their marketplace path unchanged.
 export function fullBundleTest(): boolean {
+  if (import.meta.env.VITE_TG_LOCALIZED_DEPLOY === "1") return true;
   if (typeof window === "undefined") return false;
   try {
     if (new URLSearchParams(location.search).has("fullbundle")) {

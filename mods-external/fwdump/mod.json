@@ -1,0 +1,126 @@
+{
+  "$schema": "https://tinkerglass.org/contract/mod.schema.json",
+  "schema": 3,
+  "platforms": {
+    "zv902": "1.0.1600"
+  },
+  "sdk": "^1.0.0",
+  "id": "fwdump",
+  "name": "Firmware Dump",
+  "version": "1.0.2",
+  "summary": "Copies the goggles' filesystems to the SD card, as files (rootFS) or as raw images.",
+  "description": "Two buttons on its page (More → tinkerglass → Mods → Firmware Dump). rootFS writes the files of the root and of every filesystem on the internal storage (system, vendor, data, …) as one tar archive (owners, modes and SELinux labels kept); raw writes an image of the block device under each of them, which a PC mounts as ext4. A switch per filesystem below them picks what is dumped (all on but /blackbox, DJI's logs of several GB, and /blackbox/upgrade). The internal media partition with the recordings and the SD card are always left out, and virtual filesystems (/proc, /sys, /dev) are never read. Each dump goes to dump/<date>_<kind>/ on the SD card, named after the goggles' date. It checks that an SD card is mounted and has room first, only reads the goggles' storage, and runs at low priority while the goggles stay usable. Files larger than the card's filesystem allows (4 GB on FAT32) are split into numbered parts: join them with cat. The dump holds your goggles' own settings, pairings and keys from /data: keep it private.",
+  "authors": [
+    {
+      "name": "m00nyONE",
+      "github": "https://github.com/m00nyONE"
+    }
+  ],
+  "license": "AGPL-3.0-or-later",
+  "maturity": "beta",
+  "default": false,
+  "requires": {
+    "core.menu": "^1.0.0"
+  },
+  "capabilities": [
+    "reads every filesystem on the internal storage but the media partition, and their block devices (read-only), /data included",
+    "writes the dump/ folder on the SD card"
+  ],
+  "build": {
+    "preload": {
+      "src": [
+        "src/*.c"
+      ],
+      "cflags": [
+        "-U_FORTIFY_SOURCE"
+      ]
+    }
+  },
+  "config": {
+    "fs_root": {
+      "type": "bool",
+      "label": "/ (ramdisk)",
+      "default": true,
+      "live": true,
+      "help": "The root: init, its scripts and the mount points of the others."
+    },
+    "fs_system": {
+      "type": "bool",
+      "label": "/system",
+      "default": true,
+      "live": true
+    },
+    "fs_vendor": {
+      "type": "bool",
+      "label": "/vendor",
+      "default": true,
+      "live": true
+    },
+    "fs_data": {
+      "type": "bool",
+      "label": "/data",
+      "default": true,
+      "live": true,
+      "help": "Holds these goggles' own settings, pairings and keys: keep a dump with it private."
+    },
+    "fs_blackbox": {
+      "type": "bool",
+      "label": "/blackbox",
+      "default": false,
+      "live": true,
+      "help": "DJI's flight and system logs: several GB, so a dump with it takes much longer."
+    },
+    "fs_upgrade": {
+      "type": "bool",
+      "label": "/blackbox/upgrade",
+      "default": false,
+      "live": true,
+      "help": "A filesystem of its own, mounted inside /blackbox: switched on and off apart from /blackbox."
+    },
+    "fs_cache": {
+      "type": "bool",
+      "label": "/cache",
+      "default": true,
+      "live": true
+    },
+    "fs_cali": {
+      "type": "bool",
+      "label": "/cali",
+      "default": true,
+      "live": true,
+      "help": "These goggles' calibration."
+    },
+    "fs_factory": {
+      "type": "bool",
+      "label": "/factory_data",
+      "default": true,
+      "live": true,
+      "help": "These goggles' factory data: keep a dump with it private."
+    },
+    "fs_other": {
+      "type": "bool",
+      "label": "Other filesystems",
+      "default": true,
+      "live": true,
+      "help": "Any other filesystem on the internal storage (another firmware may have more). The media partition with the recordings and the SD card are never dumped."
+    }
+  },
+  "home": {
+    "glyph": "devices",
+    "idle": "Ready",
+    "hint": "Insert an SD card, then rootFS or raw",
+    "logs": [
+      {
+        "label": "Dump",
+        "file": "dump.log"
+      }
+    ]
+  },
+  "page": {
+    "status": true
+  },
+  "links": {
+    "source": "https://github.com/m00nyONE/tinkerglass-mod-fwdump",
+    "issues": "https://github.com/m00nyONE/tinkerglass-mod-fwdump/issues"
+  }
+}

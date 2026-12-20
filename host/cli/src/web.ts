@@ -215,7 +215,7 @@ export function setProxyEnv(a: Args, env: NodeJS.ProcessEnv) {
 
 register("web", {
   summary: "start the web app with this tree's mods (--build: static site; --pr=<n>: a pull request's CI site, local); the app uses the public mod proxy, or with --local-proxy one the dev server runs",
-  usage: "tg web [--bundle=zip] [--build] [--base=/path] [--experimental] [--pr=<n> [--repo=owner/name]] [--local-proxy [--proxy-port=8787] [--proxy-dir=<dir>] [--proxy-config=<file>]]",
+  usage: "tg web [--bundle=zip] [--build] [--allow-localized-bundle] [--base=/path] [--experimental] [--pr=<n> [--repo=owner/name]] [--local-proxy [--proxy-port=8787] [--proxy-dir=<dir>] [--proxy-config=<file>]]",
   run: async (a, out) => {
     let env = { ...process.env };
     setProxyEnv(a, env);
@@ -250,7 +250,7 @@ register("web", {
     }
     if (staticBuild) {
       const bundle = await readBundle(new Uint8Array(readFileSync(zip)), "local");
-      if (bundle.meta.mods.some(({ manifest }) => !isCore(manifest.id)))
+      if (bundle.meta.mods.some(({ manifest }) => !isCore(manifest.id)) && !a.flags.has("allow-localized-bundle"))
         throw new Error("static sites require a core-only bundle; build one with ./tg dev build --core-only");
     }
     mkdirSync(join(WEB, "static/bundle"), { recursive: true });

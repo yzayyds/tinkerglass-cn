@@ -1,0 +1,63 @@
+{
+  "schema": 3,
+  "sdk": "^1.0.0",
+  "id": "bfconfig",
+  "name": "BF Configurator",
+  "version": "0.2.1",
+  "summary": "Native Betaflight configurator over USB MSP for DJI Goggles 3.",
+  "description": "Connects directly to a Betaflight flight controller over USB serial (MSP v1 at 115200 8N1) using a lightweight native C UI driven by the goggles' 5-way joystick. Live Status telemetry auto-refreshes at ~1.67 Hz (pausing automatically on other tabs, hidden popups, or MSP writes, with a session Auto-refresh toggle and manual Refresh); inspect FC version, battery voltage, and arming disable flags; edit Pilot / Craft Name (MSP_NAME / MSP_SET_NAME), VTX band/channel/power/Pit Mode, Rates & Throttle Limit (Off/Scale/Clip, 1-100%), PIDs, active PID/Rate profiles (1-3 via MSP_SELECT_SETTING), and Battery Config (Min/Warn/Max cell V & Capacity mAh via MSP_BATTERY_CONFIG / MSP_SET_BATTERY_CONFIG); and run Accelerometer Calibration (MSP_ACC_CALIBRATION), EEPROM save, Reboot, or DFU with confirmation and an armed-state write interlock.",
+  "authors": ["kalabayevaltair"],
+  "license": "AGPL-3.0-or-later",
+  "links": {
+    "source": "https://github.com/kalabayevaltair/tinkerglass-mod-bfconfig",
+    "issues": "https://github.com/kalabayevaltair/tinkerglass-mod-bfconfig/issues"
+  },
+  "platforms": {
+    "zv902": "1.0.1600"
+  },
+  "requires": {
+    "core.display": "^1.0.0"
+  },
+  "maturity": "alpha",
+  "default": false,
+  "capabilities": [
+    "connects to a Betaflight flight controller over USB serial (/dev/ttyACM0..3, /dev/ttyUSB0..3) using MSP v1 at 115200 8N1",
+    "reads telemetry and modifies Pilot Name, VTX, Rates, PID, active PID/Rate profiles, and Battery settings, and triggers Accelerometer Calibration, EEPROM save, FC reboot, or DFU with confirmation and an armed-state write interlock",
+    "renders a popup UI through core.display and takes the 5-way joystick and Back button while open"
+  ],
+  "images": [
+    "screenshots/01-status-connected.png",
+    "screenshots/02-status-armed.png",
+    "screenshots/08-edit-name.png",
+    "screenshots/03-vtx-editing.png",
+    "screenshots/04-rates.png",
+    "screenshots/05-pid.png",
+    "screenshots/09-battery.png",
+    "screenshots/06-actions.png",
+    "screenshots/10-confirm-acc.png",
+    "screenshots/07-confirm-dfu.png"
+  ],
+  "build": {
+    "bins": {
+      "bfconfig": {
+        "src": ["main.c", "msp.c", "ui.c"],
+        "use": ["ui"]
+      }
+    }
+  },
+  "menu": [
+    {
+      "label": "BF Configurator",
+      "subtitle": "Betaflight VTX, Rates, PID over USB MSP",
+      "run": "bfconfig",
+      "priority": 240,
+      "kind": "app"
+    }
+  ],
+  "home": {
+    "order": 40,
+    "glyph": "settings",
+    "idle": "Idle",
+    "hint": "Connect FC over USB and open from menu"
+  }
+}

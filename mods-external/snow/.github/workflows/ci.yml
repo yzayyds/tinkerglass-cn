@@ -1,0 +1,47 @@
+name: Build and release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Host unit tests (normal + ASan/UBSan)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and run host C tests
+        run: |
+          cc -O2 -Wall -Wextra -Werror -std=gnu11 \
+            -o /tmp/snow_driver \
+            test/snow_driver.c snow_sim.c snow_mask.c snow_render.c snow_patch.c snow_imu.c -lm
+          /tmp/snow_driver
+      - name: Compile and run host C tests under ASan + UBSan (TG_ASAN=1)
+        env:
+          TG_ASAN: "1"
+        run: |
+          cc -fsanitize=address,undefined -fno-sanitize-recover=all \
+            -O2 -Wall -Wextra -Werror -std=gnu11 \
+            -o /tmp/snow_driver_asan \
+            test/snow_driver.c snow_sim.c snow_mask.c snow_render.c snow_patch.c snow_imu.c -lm
+          /tmp/snow_driver_asan
+
+  build:
+    needs: [test]
+    if: github.ref_type != 'tag'
+    uses: tinkerglass-org/tinkerglass/.github/workflows/mod-build.yaml@57ef715e70c4164219f8d8586d0cfdfe9a431e14
+
+  release:
+    needs: [test]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    uses: tinkerglass-org/tinkerglass/.github/workflows/mod-release.yml@57ef715e70c4164219f8d8586d0cfdfe9a431e14

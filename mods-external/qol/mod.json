@@ -1,0 +1,130 @@
+{
+  "schema": 3,
+  "sdk": "^1.2.0",
+  "id": "qol",
+  "name": "Quality of Life",
+  "version": "0.1.0",
+  "summary": "Filter annoying DJI popups, selectively hide stock OSD clutter, block accidental Real View taps while armed, and keep the goggles awake.",
+  "description": "Independent live toggles for common DJI Goggles 3 annoyances: suppress camera/vision/gimbal calibration notices, advisory airspace/warning-zone banners, SD card nags, low-power banners, and phantom diopter popups; selectively hide individual stock DJI OSD elements so Betaflight Canvas OSD stays clean; block accidental double-tap Real View while armed (still lets you close it); and keep the goggles awake without screensaver on the bench. High-severity alerts and safety warnings (overheating, low battery, compass/IMU/RC calibration, restricted/altitude zones, failsafe, RTH) are never suppressed. Notification filters are off by default; text matching currently targets English and German captions. All settings apply live.",
+  "authors": [{ "name": "0x796935" }],
+  "license": "AGPL-3.0-or-later",
+  "links": {
+    "source": "https://github.com/tinkerglass-org/tinkerglass-mod-qol",
+    "issues": "https://github.com/tinkerglass-org/tinkerglass-mod-qol/issues"
+  },
+  "platforms": { "zv902": "1.0.1600" },
+  "requires": { "core.display": "^1.1.0" },
+  "maturity": "beta",
+  "default": false,
+  "capabilities": [
+    "filters selected non-critical DJI notification banners and popups in dji_glasses",
+    "selectively hides chosen stock DJI OSD elements and diopter overlays via opacity only",
+    "blocks double-tap Real View while an O4 aircraft is armed (still allows closing it)",
+    "optionally keeps DJI's idle manager awake so the screensaver does not start"
+  ],
+  "build": {
+    "preload": {
+      "src": ["qol.c"]
+    }
+  },
+  "config": {
+    "hide_cal_error": {
+      "type": "bool",
+      "label": "Hide camera calibration errors",
+      "default": false,
+      "live": true,
+      "help": "Suppresses persistent camera, vision sensor, and gimbal calibration banners and popups (common after swapping O4 cameras or repairs). Compass, IMU, RC calibration, and active calibration progress/results are never hidden. English/German captions. Applies at once."
+    },
+    "hide_geo_warnings": {
+      "type": "bool",
+      "label": "Hide advisory airspace warnings",
+      "default": false,
+      "live": true,
+      "help": "Suppresses advisory caution/warning-zone and FlySafe banners. Mandatory Restricted Zone, Altitude Zone, landing, and unable-to-take-off alerts are never hidden. English/German captions. Applies at once."
+    },
+    "hide_sd_warnings": {
+      "type": "bool",
+      "label": "Hide SD card nags",
+      "default": false,
+      "live": true,
+      "help": "Suppresses No SD Card, slow card, and storage-full banners (useful when recording only on the O4 Air Unit or bench-testing without a card). English/German captions. Applies at once."
+    },
+    "hide_low_power": {
+      "type": "bool",
+      "label": "Hide low-power banners",
+      "default": false,
+      "live": true,
+      "help": "Suppresses the O4 Air Unit pre-arming Low-Power Mode notification banner. English/German captions. Applies at once."
+    },
+    "hide_diopter_popup": {
+      "type": "bool",
+      "label": "Hide diopter popup",
+      "default": false,
+      "live": true,
+      "help": "Hides phantom diopter/IPD adjustment popups that randomly flash on screen even when the dials are locked. Applies at once."
+    },
+    "block_tap_armed": {
+      "type": "bool",
+      "label": "Block Real View tap while armed",
+      "default": true,
+      "live": true,
+      "help": "Blocks double-tapping the goggles to open Real View while your O4 aircraft is armed (plus 5 s after disarm), while keeping double-tap working on the ground and always allowing you to close Real View. Applies at once."
+    },
+    "stay_awake": {
+      "type": "bool",
+      "label": "Keep goggles awake",
+      "default": false,
+      "live": true,
+      "help": "Prevents DJI's screensaver and auto-sleep while idle (handy for bench testing or waiting between packs). Remember to switch the goggles off after flying. Applies at once."
+    },
+    "hide_osd_goggles_bat": {
+      "type": "bool",
+      "label": "OSD: hide goggles battery",
+      "default": false,
+      "live": true,
+      "help": "Hides DJI's stock goggles battery indicator from the OSD. Applies at once."
+    },
+    "hide_osd_sd": {
+      "type": "bool",
+      "label": "OSD: hide SD card icons",
+      "default": false,
+      "live": true,
+      "help": "Hides DJI's stock goggles and air-unit SD card indicators from the OSD without affecting REC indicators. Applies at once."
+    },
+    "hide_osd_rec": {
+      "type": "bool",
+      "label": "OSD: hide REC / capture icons",
+      "default": false,
+      "live": true,
+      "help": "Hides DJI's stock recording, capture, and pano indicators without hiding the SD card icons. Applies at once."
+    },
+    "hide_osd_link": {
+      "type": "bool",
+      "label": "OSD: hide link / bitrate",
+      "default": false,
+      "live": true,
+      "help": "Hides DJI's stock signal strength, link, and bitrate indicators while keeping low-signal warning borders and arrows visible. Applies at once."
+    },
+    "hide_osd_aircraft": {
+      "type": "bool",
+      "label": "OSD: hide aircraft telemetry",
+      "default": false,
+      "live": true,
+      "help": "Hides DJI's stock aircraft battery, flight mode icon, HSI, telemetry, and obstacle layer so Betaflight Canvas OSD stays clean. Applies at once."
+    },
+    "hide_osd_guides": {
+      "type": "bool",
+      "label": "OSD: hide grid / safety frame",
+      "default": false,
+      "live": true,
+      "help": "Hides DJI's stock safety frame and auxiliary grid lines while leaving low-signal arrows untouched. Applies at once."
+    },
+    "log_debug": {
+      "type": "bool",
+      "label": "Log DJI notifications & OSD",
+      "default": false,
+      "live": true,
+      "help": "Logs each unique DJI notification (source, kind, code, level, caption) and OSD/dialog class name once to the tinkerglass log for troubleshooting or adding language-independent IDs. Applies at once."
+    }
+  }
+}

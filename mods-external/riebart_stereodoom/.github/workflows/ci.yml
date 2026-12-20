@@ -1,0 +1,59 @@
+name: Build and release
+on:
+  push:
+    branches: ['**']
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.ref_type != 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          path: mod
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: tinkerglass-org/tinkerglass
+          ref: ccec4240c4ed8de1e9cacb2e0c345efc7df94d3e
+          path: platform
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          version: 12.23.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: platform/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        working-directory: platform
+      - run: ./tg dev pack --dir=../mod
+        working-directory: platform
+      - name: Name mod archive
+        id: archive
+        run: |
+          BRANCH="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
+          SAFE_BRANCH="$(echo "$BRANCH" | sed 's/[^A-Za-z0-9._-]/-/g' | cut -c1-24 | sed 's/[-._]*$//')"
+          SHORT_SHA="$(git -C mod rev-parse --short=7 HEAD)"
+          NAME="stereodoom-${SAFE_BRANCH}-${SHORT_SHA}"
+          mv platform/out/tinkerglass-mod.zip "platform/out/${NAME}.zip"
+          echo "path=platform/out/${NAME}.zip" >> "$GITHUB_OUTPUT"
+      - name: Upload mod archive
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.archive.outputs.path }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    uses: tinkerglass-org/tinkerglass/.github/workflows/mod-release.yml@ccec4240c4ed8de1e9cacb2e0c345efc7df94d3e

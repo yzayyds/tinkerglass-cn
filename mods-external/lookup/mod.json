@@ -1,0 +1,111 @@
+{
+  "schema": 3,
+  "platforms": { "zv902": "1.0.1600" },
+  "sdk": "^1.0.0",
+  "id": "lookup",
+  "name": "Look Up",
+  "version": "1.0.0",
+  "summary": "Ultra-lightweight head-pitch & roll posture reminder overlay using core.hub IMU (0 EW redraws, 0 eMMC writes).",
+  "description": "Monitors DJI Goggles 3 head pitch and roll at 100 Hz via core.hub and draws an ultra-lightweight direct scanout overlay on gfx0 with zero Embedded Wizard redraws and zero eMMC flash writes. Shows a soft amber top-edge glow when your head stays tilted down past the configured threshold and delay (with hysteresis), an optional center-point horizon reticle showing calibrated neutral pitch and roll, and an optional soft piezo beep.",
+  "authors": ["kalabayevaltair"],
+  "license": "AGPL-3.0-or-later",
+  "links": {
+    "source": "https://github.com/kalabayevaltair/tinkerglass-mod-lookup",
+    "issues": "https://github.com/kalabayevaltair/tinkerglass-mod-lookup/issues"
+  },
+  "maturity": "alpha",
+  "default": false,
+  "requires": {
+    "core.display": "^1.0.0",
+    "core.hub": "^1.0.0"
+  },
+  "capabilities": [
+    "draws a non-interactive top-edge alert glow and neutral-level reticle directly on gfx0 scanout framebuffer with reverse-order bit-for-bit pixel restore",
+    "subscribes to core.hub 100 Hz IMU attitude to monitor head pitch and roll without libm",
+    "optionally emits a soft piezo reminder chime via DJI BuzzerManager::playBack over a RAM-only socket"
+  ],
+  "images": [
+    "docs/goggles_triggered.png",
+    "docs/goggles_settings.png",
+    "docs/goggles_restored.png"
+  ],
+  "build": {
+    "preload": {
+      "src": ["lookup.c", "lookup_imu.c", "lookup_patch.c", "lookup_beep.c"],
+      "cflags": ["-Wall", "-Wextra"]
+    },
+    "bins": {
+      "lookup_ctl": {
+        "src": ["lookup_ctl.c"],
+        "cflags": ["-Wall", "-Wextra"]
+      }
+    }
+  },
+  "menu": [
+    {
+      "label": "Set neutral",
+      "page_label": "Set neutral",
+      "subtitle": "Calibrate current head pitch & roll as level",
+      "run": "lookup_ctl",
+      "args": ["neutral"],
+      "priority": 100,
+      "kind": "action"
+    }
+  ],
+  "config": {
+    "enabled": {
+      "type": "bool",
+      "label": "Enabled",
+      "default": true,
+      "live": true,
+      "help": "Monitor head pitch/roll and show the Look Up overlay."
+    },
+    "pitch_threshold": {
+      "type": "int",
+      "label": "Pitch threshold",
+      "default": 15,
+      "min": 10,
+      "max": 25,
+      "step": 5,
+      "unit": "°",
+      "live": true,
+      "help": "Downward head tilt below neutral (degrees) before triggering the Look Up reminder."
+    },
+    "delay": {
+      "type": "enum",
+      "label": "Delay",
+      "default": "2 s",
+      "options": ["1 s", "2 s", "3 s", "5 s"],
+      "live": true,
+      "help": "How long your head must remain tilted down before triggering the alert."
+    },
+    "top_glow": {
+      "type": "bool",
+      "label": "Top-edge glow",
+      "default": true,
+      "live": true,
+      "help": "Show a soft amber glow along the top edge of the screen when looking down too long."
+    },
+    "center_reticle": {
+      "type": "bool",
+      "label": "Center reticle",
+      "default": true,
+      "live": true,
+      "help": "Show a tiny center horizon dot/ticks indicating calibrated neutral pitch and roll."
+    },
+    "beep_alert": {
+      "type": "bool",
+      "label": "Beep alert",
+      "default": false,
+      "live": true,
+      "help": "Play a soft piezo chime when the Look Up alert triggers."
+    },
+    "hide_in_menu": {
+      "type": "bool",
+      "label": "Hide in menu",
+      "default": true,
+      "live": true,
+      "help": "Hide the Look Up overlay while a DJI menu, dialog, drawer, or tinkerglass popup is open."
+    }
+  }
+}

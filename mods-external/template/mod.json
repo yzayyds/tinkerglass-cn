@@ -1,0 +1,46 @@
+{
+  "schema": 3,
+  "platforms": {
+    "zv902": "1.0.1600"
+  },
+  "sdk": "^1.0.0",
+  "id": "template",
+  "name": "Template",
+  "version": "1.0.2",
+  "summary": "Starting point for new mods: a setting, a libc hook, a menu entry and a row on Home.",
+  "license": "AGPL-3.0-or-later",
+  "maturity": "alpha",
+  "default": false,
+  "requires": {
+    "core.menu": "^1.0.0"
+  },
+  "build": {
+    "preload": {
+      "src": [
+        "template.c"
+      ],
+      "cflags": [
+        "-U_FORTIFY_SOURCE"
+      ]
+    }
+  },
+  "config": {
+    "watch_opens": {
+      "type": "bool",
+      "label": "Log opens of UI pictures",
+      "default": false
+    }
+  },
+  "home": {
+    "glyph": "settings",
+    "idle": "Not loaded",
+    "hint": "Start it from the web app"
+  },
+  "page": {
+    "status": true
+  },
+  "links": {
+    "source": "https://github.com/tinkerglass-org/tinkerglass-mod-template",
+    "issues": "https://github.com/tinkerglass-org/tinkerglass-mod-template/issues"
+  }
+}

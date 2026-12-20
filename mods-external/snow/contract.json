@@ -1,0 +1,8 @@
+{
+  "$comment": "Private IPC and pacing constants for the snow mod (single source of truth).",
+  "snow": {
+    "ctl_socket": "tg.snow.ctl",
+    "ctl_magic": 1397641047,
+    "fps": 30
+  }
+}

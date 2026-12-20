@@ -1,0 +1,36 @@
+/* stock_ui — DJI's UI while the radio is analog (stock_ui.c). */
+#ifndef ANALOG_STOCK_UI_H
+#define ANALOG_STOCK_UI_H
+
+#include <stdint.h>
+#include "tg.h"
+
+/* After the build check; without it nothing here ever does anything. */
+void stock_ui_start(const tg_host *host);
+/* From the entry worker, every round: does the radio belong to the analog service? */
+#define STOCK_UI_MESSAGE 160    /* bytes */
+/* While analog: connecting, DJI's "Connecting to" line is about us; message, for its message box, "": none;
+ * hud_battery: the HUD knows the goggles' battery, so DJI's may go while the HUD is on the screen */
+void stock_ui_set(int analog, int connecting, int hud_battery, const char *message);
+/* Any thread */
+int stock_ui_analog(void);
+/* until: how long a lost link still counts. A short gap must not open the way, a lost aircraft not close it for good. */
+static inline int stock_ui_is_flying(int connected, int motors, int64_t now_ms, int64_t *until)
+{
+    if (connected) *until = motors ? now_ms + 10000 : 0;
+    return now_ms < *until;
+}
+/* Any thread: a connected O4 aircraft has its motors on, or had when the link went less than 10 s ago */
+int stock_ui_flying(void);
+/* UI thread: say why ANALOG was refused (the aircraft is armed) */
+void stock_ui_refuse(void);
+/* Any thread: the same with another reason, a string that stays */
+void stock_ui_refuse_later(const char *why);
+/* UI thread: the row of the ANALOG tile in Select Aircraft, -1 without one */
+void stock_ui_row(int row);
+/* UI thread: a new ResourcesBitmap with the ANALOG tile's picture, or NULL */
+void *stock_ui_icon(void);
+/* aircraft_switch.c: an aircraft was chosen. 1 = the entry worker will see it */
+int request_digital(void);
+
+#endif

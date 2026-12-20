@@ -1,0 +1,159 @@
+{
+  "$schema": "https://tinkerglass.org/contract/mod.schema.json",
+  "schema": 3,
+  "platforms": {
+    "zv902": "1.0.1600"
+  },
+  "sdk": "^1.0.0",
+  "id": "riebart_stereodoom",
+  "name": "StereoDoom",
+  "version": "0.1.0",
+  "summary": "Doom on the goggles in stereoscopic 3D. Aim with your head or an RC Motion 3. Shareware episode included.",
+  "description": "Runs on the goggles, not on a PC. StereoDoom draws 320×200 in native stereoscopic 3D across VOP0 and VOP1 (or 2D), and DJI's interface stays hidden. Aim with your head, the Motion 3 tilt, or the stick. The stick walks and strafes (or turns in Stick mode). Pressing the stick or the Motion 3 trigger fires. A tap on Back opens doors, double-tapping Back jumps, and holding Back pauses. Tune Stereo 3D, Eye Separation (IPD), and Eye Order live from the menu or web app. Knee-Deep in the Dead is included. No sound. The Full WAD field on this card takes a doom.wad you own and replaces the shareware.",
+  "authors": [
+    {
+      "name": "Riebart",
+      "github": "https://github.com/Riebart"
+    }
+  ],
+  "license": "GPL-2.0-or-later",
+  "links": {
+    "source": "https://github.com/Riebart/tinkerglass-mod-stereodoom",
+    "issues": "https://github.com/Riebart/tinkerglass-mod-stereodoom/issues"
+  },
+  "images": [
+    "screenshots/e1m1_start.png",
+    "screenshots/e1m1_fight.png",
+    "screenshots/main_menu.png",
+    "screenshots/in_game_menu.png",
+    "screenshots/mod_config_web_page.png"
+  ],
+  "requires": {
+    "core.menu": "^1.1.0",
+    "core.display": "^1.1.0",
+    "core.hub": "^1.0.0"
+  },
+  "default": false,
+  "maturity": "beta",
+  "capabilities": [
+    "fullscreen on the video plane",
+    "stereoscopic 3d",
+    "reads the buttons",
+    "head tracking"
+  ],
+  "build": {
+    "bins": {
+      "stereodoom": {
+        "src": [
+          "src/*.c",
+          "engine/*.c"
+        ],
+        "include": [
+          "engine"
+        ],
+        "use": [
+          "ui"
+        ],
+        "libs": [
+          "m"
+        ],
+        "cflags": [
+          "-DDOOMGENERIC_RESX=320",
+          "-DDOOMGENERIC_RESY=200",
+          "-D_DEFAULT_SOURCE",
+          "-DNORMALUNIX",
+          "-DLINUX",
+          "-fcommon",
+          "-Wno-unused-variable",
+          "-Wno-unused-function",
+          "-Wno-unused-but-set-variable",
+          "-Wno-sign-compare",
+          "-Wno-missing-field-initializers",
+          "-Wno-pointer-sign",
+          "-Wno-implicit-function-declaration",
+          "-Wno-int-conversion",
+          "-Wno-deprecated-non-prototype",
+          "-Wno-format",
+          "-Wno-parentheses",
+          "-Wno-absolute-value"
+        ]
+      }
+    }
+  },
+  "assets": [
+    "doom1.wad"
+  ],
+  "menu": [
+    {
+      "label": "StereoDoom",
+      "subtitle": "Play in 3D, with head or stick",
+      "run": "stereodoom",
+      "priority": 81,
+      "kind": "app"
+    }
+  ],
+  "config": {
+    "look": {
+      "type": "enum",
+      "label": "Controls",
+      "default": "Head",
+      "options": [
+        "Head",
+        "Motion",
+        "Stick"
+      ],
+      "live": true,
+      "help": "Head: aim with your head, stick strafes. Motion: tilt the Motion 3 left/right to turn (experimental; no up/down look), stick strafes. Stick: left/right turns, no head aim."
+    },
+    "sensitivity": {
+      "type": "int",
+      "label": "Sensitivity",
+      "default": 5,
+      "min": 1,
+      "max": 10,
+      "step": 1,
+      "live": true
+    },
+    "stereo": {
+      "type": "enum",
+      "label": "Stereo 3D",
+      "default": "On",
+      "options": [
+        "On",
+        "Off"
+      ],
+      "live": true,
+      "help": "Render stereoscopic 3D across VOP0 (left eye) and VOP1 (right eye) using 3D display timing."
+    },
+    "ipd": {
+      "type": "int",
+      "label": "Eye Separation",
+      "default": 4,
+      "min": 1,
+      "max": 10,
+      "step": 1,
+      "live": true,
+      "help": "Interpupillary distance (default 4 is ~68 mm human IPD)."
+    },
+    "swap_eyes": {
+      "type": "enum",
+      "label": "Eye Order",
+      "default": "Normal",
+      "options": [
+        "Normal",
+        "Swapped"
+      ],
+      "live": true,
+      "help": "Swap VOP0/VOP1 left/right eye routing if depth appears inverted."
+    }
+  },
+  "data": {
+    "iwad": {
+      "label": "Full WAD",
+      "accept": ".wad,application/octet-stream",
+      "file": "iwad.wad",
+      "max_kb": 49152,
+      "help": "doom.wad, Doom II, Plutonia or TNT, if you own it. Replaces the shareware. Quit StereoDoom, upload, then start it again."
+    }
+  }
+}

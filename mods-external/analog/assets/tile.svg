@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 120" width="200" height="120">
+  <!-- The ANALOG tile in Select Aircraft: an FPV camera, its leads, a video transmitter and a mushroom
+       antenna, in the greys of the stock aircraft pictures. tile.rgba is made from it by gen_tile.py. -->
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#77797d"/><stop offset=".45" stop-color="#47494d"/><stop offset="1" stop-color="#222326"/></linearGradient>
+    <linearGradient id="side" x1="0" y1="0" x2="1" y2="0"><stop offset=".4" stop-color="#1b1c1e"/><stop offset="1" stop-color="#37393d"/></linearGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a4a7ac"/><stop offset=".5" stop-color="#4b4d51"/><stop offset="1" stop-color="#1c1d1f"/></linearGradient>
+    <radialGradient id="glass" cx=".38" cy=".34" r=".75"><stop offset="0" stop-color="#5d7391"/><stop offset=".35" stop-color="#1f2a3c"/><stop offset="1" stop-color="#050608"/></radialGradient>
+    <linearGradient id="pcb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b3d41"/><stop offset="1" stop-color="#1e1f22"/></linearGradient>
+    <linearGradient id="shield" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d6d8db"/><stop offset=".4" stop-color="#a0a3a8"/><stop offset=".55" stop-color="#b9bcc0"/><stop offset="1" stop-color="#6c6f74"/></linearGradient>
+    <linearGradient id="brass" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#7d6434"/><stop offset=".4" stop-color="#e2c684"/><stop offset="1" stop-color="#6a5329"/></linearGradient>
+    <linearGradient id="stem" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2a2b2e"/><stop offset=".35" stop-color="#85888d"/><stop offset="1" stop-color="#1b1c1e"/></linearGradient>
+    <linearGradient id="cap" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2b2c2f"/><stop offset=".3" stop-color="#7d8085"/><stop offset=".6" stop-color="#4a4c50"/><stop offset="1" stop-color="#1a1b1d"/></linearGradient>
+    <radialGradient id="top" cx=".36" cy=".3" r=".8"><stop offset="0" stop-color="#b4b7bb"/><stop offset=".5" stop-color="#66696e"/><stop offset="1" stop-color="#36383b"/></radialGradient>
+  </defs>
+  <!-- leads -->
+  <g fill="none" stroke-linecap="round">
+    <path d="M70 80C84 94 88 92 99 84" stroke="#141517" stroke-width="3.4"/>
+    <path d="M70 76C84 89 88 87 99 79" stroke="#8b2f2b" stroke-width="2.6"/>
+    <path d="M70 72C84 84 88 82 99 74" stroke="#c9a545" stroke-width="2.6"/>
+    <path d="M70 71.3C84 83.300 88 81.300 99 73.300" stroke="#f0d78b" stroke-width=".7" opacity=".7"/>
+  </g>
+  <!-- camera -->
+  <path d="M54 42h6c6.500 0 11 4.500 11 11v28c0 6.500-4.500 11-11 11h-6z" fill="url(#side)"/>
+  <path d="M62.500 43.400c4.600 1.100 7.500 4.800 7.500 9.600v28" fill="none" stroke="#6f7277" stroke-width=".7" opacity=".6" stroke-linecap="round"/>
+  <rect x="14" y="42" width="48" height="50" rx="6" fill="url(#body)"/>
+  <path d="M20 43h36" stroke="#b9bcc0" stroke-width="1" opacity=".65" stroke-linecap="round"/>
+  <g fill="#17181a" stroke="#7c7f84" stroke-width=".7"><circle cx="20" cy="48" r="2"/><circle cx="56" cy="48" r="2"/><circle cx="20" cy="86" r="2"/><circle cx="56" cy="86" r="2"/></g>
+  <circle cx="38" cy="67" r="20.500" fill="#141517"/>
+  <circle cx="38" cy="67" r="19" fill="url(#ring)"/>
+  <circle cx="38" cy="67" r="15.500" fill="#101113"/>
+  <circle cx="38" cy="67" r="14" fill="none" stroke="#55585d" stroke-width=".9"/>
+  <circle cx="38" cy="67" r="11.500" fill="url(#glass)"/>
+  <ellipse cx="33.800" cy="62" rx="4" ry="2.500" fill="#e9f1fb" opacity=".75" transform="rotate(-35 33.800 62)"/>
+  <circle cx="42.500" cy="72" r="1.500" fill="#9bb4d6" opacity=".6"/>
+  <!-- transmitter -->
+  <rect x="97" y="61" width="64" height="43" rx="3.500" fill="#131416"/>
+  <rect x="97" y="58" width="64" height="43" rx="3.500" fill="url(#pcb)"/>
+  <path d="M100 58.700h58" stroke="#7a7d82" stroke-width=".8" opacity=".8"/>
+  <rect x="110" y="64" width="38" height="31" rx="2" fill="url(#shield)"/>
+  <rect x="110.500" y="64.500" width="37" height="30" rx="1.700" fill="none" stroke="#eceef0" stroke-width=".7" opacity=".7"/>
+  <g stroke="#6f7277" stroke-width="1.300" opacity=".8"><path d="M117 70v19M122 70v19M127 70v19M132 70v19M137 70v19M142 70v19"/></g>
+  <g stroke="#f4f5f6" stroke-width=".6" opacity=".7"><path d="M118.100 70v19M123.100 70v19M128.100 70v19M133.100 70v19M138.100 70v19M143.100 70v19"/></g>
+  <g fill="#d8bd7c"><rect x="99.500" y="71.500" width="5" height="3" rx=".7"/><rect x="99.500" y="77.200" width="5" height="3" rx=".7"/><rect x="99.500" y="82.900" width="5" height="3" rx=".7"/></g>
+  <g fill="#8c8f94"><rect x="100" y="63" width="3" height="4"/><rect x="104.500" y="63" width="2.500" height="4"/><rect x="100" y="91" width="4" height="3"/><rect x="151" y="91" width="6" height="4" rx=".6"/></g>
+  <circle cx="154" cy="86" r="1.500" fill="#49d17c"/>
+  <!-- antenna -->
+  <rect x="150" y="56" width="10" height="13" rx="1.200" fill="url(#brass)"/>
+  <path d="M150 60h10M150 63.500h10" stroke="#5b4722" stroke-width=".8" opacity=".7"/>
+  <path d="M152.800 57V36h4.400v21z" fill="url(#stem)"/>
+  <path d="M138 20v11c0 4 7.600 6.800 17 6.800s17-2.800 17-6.800V20z" fill="url(#cap)"/>
+  <ellipse cx="155" cy="20" rx="17" ry="6.800" fill="url(#top)"/>
+  <ellipse cx="155" cy="20" rx="16.400" ry="6.300" fill="none" stroke="#d3d5d8" stroke-width=".7" opacity=".55"/>
+</svg>

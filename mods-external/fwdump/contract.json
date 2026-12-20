@@ -1,0 +1,30 @@
+{
+  "$comment": "The fwdump mod's own values; docs/mods.md \"A mod's own contract\".",
+  "dump": {
+    "$comment": "The SD card as vold mounts it (the same path as mods/analog's DCIM) and the folder on it that gets one folder per dump. A dump is written into a hidden folder ending in partial and renamed when it is complete; leftovers of an interrupted dump are removed by the next one.",
+    "sd": "/mnt/media_rw/sdcard0",
+    "dir": "dump",
+    "partial": ".partial",
+    "$comment_sources": "What is dumped: the root and every filesystem /proc/mounts lists on a block device, each once (a filesystem mounted twice is dumped at its first mount point). Virtual filesystems (proc, sysfs, devtmpfs, tmpfs, fuse) are never read: their files are the kernel's and the hardware's, and reading them can block or act. Excluded are the mounts at or under these paths and any mount of the same filesystem (bind mounts): the internal media partition with the recordings, and the SD card the dump goes to (always excluded, also when it is not listed). Only read: block devices and files are opened read-only.",
+    "root": "/",
+    "mounts": "/proc/mounts",
+    "exclude": ["/mnt/media_rw/emulated", "/mnt/media_rw/sdcard0"],
+    "max_sources": 32,
+    "$comment_fs": "The switches on the mod's page (mod.json config, its defaults the same as here, checked by test/fwdump.test.ts): one per filesystem the Goggles 3 mount from their storage (01.00.1600), by mount point; any other one follows fs_other. A filesystem switched off is skipped wherever it is mounted. The root is fs_mounts' /, wherever it is.",
+    "fs_mounts": ["/", "/system", "/vendor", "/data", "/blackbox", "/blackbox/upgrade", "/cache", "/cali", "/factory_data"],
+    "fs_keys": ["fs_root", "fs_system", "fs_vendor", "fs_data", "fs_blackbox", "fs_upgrade", "fs_cache", "fs_cali", "fs_factory"],
+    "fs_defaults": [1, 1, 1, 1, 0, 0, 1, 1, 1],
+    "fs_other_key": "fs_other",
+    "fs_other_default": 1,
+    "config_max": 8192,
+    "$comment_files": "In run/fwdump/: the lock that keeps one dump at a time, and the log the console's Logs screen shows.",
+    "lock": "dump.lock",
+    "log": "dump.log",
+    "$comment_io": "Read and write size, how often the output is synced (and dropped from the page cache, so the UI keeps its own pages), and what stays free on the card.",
+    "chunk_kb": 1024,
+    "sync_mb": 64,
+    "reserve_mb": 64,
+    "$comment_errors": "Unreadable files are logged by name up to this many; the rest only counted.",
+    "log_errors": 50
+  }
+}

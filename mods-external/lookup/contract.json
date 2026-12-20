@@ -1,0 +1,13 @@
+{
+  "$comment": "Private IPC, timing, and physics constants for the lookup mod (single source of truth).",
+  "lookup": {
+    "ctl_socket": "tg.lookup.ctl",
+    "ctl_magic": 1280005456,
+    "beep_socket": "tg.lookup.beep.sock",
+    "beep_magic": 1346716994,
+    "fps": 20,
+    "hyst_deg": 3,
+    "beep_cooldown_ms": 4000,
+    "beep_repeat_ms": 8000
+  }
+}

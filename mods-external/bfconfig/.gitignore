@@ -1,0 +1,15 @@
+.DS_Store
+node_modules/
+out/
+dist/
+build/
+.cache/
+.svelte-kit/
+__pycache__/
+*.pyc
+*.o
+*.so
+*.zip
+*.ppm
+*.log
+*.tmp

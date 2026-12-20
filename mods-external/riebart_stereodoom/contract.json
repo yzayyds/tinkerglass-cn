@@ -1,0 +1,12 @@
+{
+  "$comment": "RC Motion 3 `wheel_keys` device, captured with getevent on fw 01.00.1600 (drone off). The joystick sends real presses and releases; the dial one 10 ms press per detent.",
+  "ctrl_key": {
+    "up_code": 104,
+    "down_code": 109,
+    "left_code": 102,
+    "right_code": 107,
+    "button_code": 333,
+    "dial_a_code": 336,
+    "dial_b_code": 335
+  }
+}

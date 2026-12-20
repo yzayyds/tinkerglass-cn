@@ -1,0 +1,74 @@
+# Line and field sync at the edge of range
+
+What was measured for the settings `sync_flywheel` and `hold_lost_lines` (2026-12-11), offline and in one bench test
+on the goggles (below).
+
+## The problem
+
+The decoder took any line sync more than 0.78 of a line after the last one, and any field sync 180 lines after the
+last. On our weak recordings (20 MHz, all four antennas, about -87 dB) the bad fields come every sixth field or so
+(102 ms, a Wi-Fi router's beacons): one burst of noise gave a field sync in the middle of a field, and the rest of the
+field went to the wrong rows; noise pulses accepted as line syncs moved lines sideways.
+
+## The flywheel
+
+- Line: once locked, a sync is taken only within 1 us of where the line period puts it, and moves the line start
+  only 15 % of its error (the period learns at 1 % after a lock, then over some hundred lines). In noise, where pulses
+  land in that window now and then and unevenly, nothing moves (below half of the recent lines with a pulse). Another
+  phase is taken after 6 pulses as wide as a line sync agree on it, 3 lines apart at most (18 for half a line off:
+  the vertical interval's pulses).
+- Field: a field length is a whole number of half lines; two in a row of the same length lock it. Then a field sync
+  is taken only within 1.5 lines of the prediction, and a missing one is replaced by it; a field sync in noise comes
+  late or early by up to a line, so the phase follows only clean ones agreeing on another half line. Another phase is
+  taken after 2 (clean signal) or 3 field syncs a field apart, or at once when the line phase was taken anew.
+- The slicer's level is learnt only from lines whose sync was found.
+- Locked, the line period stays within 250 ppm of the nearer standard's (cameras run on crystals; ours measured 2-20
+  ppm off), and a lock with hardly a sync in its window for 2000 lines (0.13 s) is given up and acquired again.
+
+## How it was measured
+
+Recordings replayed through this mod's own code on a PC (mrc4, offset, the decoder, field_calm), and a synthetic
+NTSC/PAL FM signal on four antennas at the levels of our recordings, with Rayleigh fading, shadowing, dropouts, Wi-Fi
+like bursts, transmitter restarts and radio pauses, whose timing is known exactly. For a recording, the camera's line
+grid comes from folding the whole clip at candidate periods (a crystal: straight over a second). A line is bad when
+its start is more than 8 samples (about 6 pixels) off the grid or it is drawn in the wrong row; a field is bad with
+more than 10 bad lines.
+
+| Clip | Bad fields before → after | Lines in a wrong row | Lines off by > 8 samples | Jitter, samples rms |
+|---|---|---|---|---|
+| weak1 (33 fields) | 23 → 0 | 16.4 % → 0 | 9.5 % → 0 | 2.64 → 1.19 |
+| weak2 (34 fields) | 12 → 0 | 23.8 % → 0 | 10.0 % → 0 | 2.20 → 1.06 |
+| synthetic dropouts 0.3-100 ms | 33 → 0 | 12.0 % → 0 | 7.7 % → 0 | |
+| synthetic Wi-Fi like bursts | 155 → 4 | 42.7 % → 0.6 % | 28 % → 0.2 % | |
+| synthetic flight at the edge | 166 → 0 | 50 % → 0 | 31 % → 0 | |
+| synthetic, five transmitter restarts | 49 → 10 | | | |
+| synthetic PAL flight | 166 → 10 | | | |
+
+The "synced" share in the logs barely changes (30/35 and 26/36 before and after): it is the noise squelch, not the
+sync. Cost: 7-40 % fewer calls of the sync separator's slow path, 1-4 % more lines decoded (lines the old decoder lost
+in broken fields); estimated well under 1 % of one core, not measured on the goggles.
+
+Independent of the setting, two fixes in `view.c`: the field parity's votes start again when the flywheel locks onto
+a new field phase (they took up to 24 fields to turn), and fields that passed in a radio pause are counted (after a
+20 ms pause the parity was wrong for 11 fields).
+
+## Lost lines
+
+`hold_lost_lines`: a line whose noise runs from end to end (`line_noise` 15) shows the frame before's, up to two frames
+in a row, however many such lines there are; field_calm otherwise holds only short bursts. Fields with a dropout:
+15.2 → 20.4 dB PSNR against the clean picture (synthetic dropouts).
+
+## On the goggles (2026-12-11, VTX at 25 mW, through walls)
+
+Fields as shown, dumped from the viewer, on a still scene (each against the one a frame before):
+
+- About -82 dB (noise 0.5 %): the old path jumped by a field 2 and 5 times in 120 fields, everything on never.
+- About -88 dB all the time (noise 8-16 %, nothing "synced"): the phase impulses, the channel filter, steady black and
+  the lost-line hold gave a clearly better picture than the old path. The flywheel of that day did not: a lock taken
+  in that noise ran 0.15 % off in line period, the picture sheared and went dark, and no clean syncs came to undo it.
+  The period limit and the lock given up after 0.13 s (both above) came from this.
+- The same spot that evening, about -86 dB (noise 3-7 %), with the fix: everything on gave a steady picture in two
+  rounds (torn lines 0-0.02 %, no field rolls); the old path tore 0.3-0.8 % of lines and jumped 5-13 times in 90 fields,
+  everything but the flywheel rolled 20 times in its second round. A 0.6 s recording from there, decoded both ways:
+  19, 3 and 8 bad fields of 33 on the old path in three takes, none with everything on.
+- CPU: everything on costs about 3 points of idle of the four cores (12.5 -> 9.5 %), most of it the channel filter.

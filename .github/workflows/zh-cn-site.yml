@@ -46,19 +46,22 @@ jobs:
         run: pnpm typecheck
       - name: Check Chinese device fonts and table
         run: pnpm zh:device:check
-      - name: Build the upstream device bundle (core only)
-        run: ./tg dev build --core-only --no-cache
+      - name: Build the tested Chinese bundle with localized plugins
+        run: ./tg dev build "--only=aircraft_list,analog,background,dgalants_clock,maxde_doom,network,osd_fonts,pcdisplay,qol,riebart_stereodoom,screencast,sounds,themes" --no-cache
       - name: Configure GitHub Pages
         id: pages
         uses: actions/configure-pages@v5
       - name: Build the Chinese static site
-        run: ./tg web --build --base="${{ steps.pages.outputs.base_path || '/' }}" --bundle="$(ls out/tinkerglass-*.zip)"
+        run: ./tg web --build --allow-localized-bundle --base="${{ steps.pages.outputs.base_path || '/' }}" --bundle="$(ls out/tinkerglass-*.zip)"
         env:
           # Set the repository variable TG_MOD_PROXY_URL when a self-hosted
           # Chinese marketplace proxy is ready. Otherwise use the same public
           # catalog API as upstream (the page itself stays self-hosted).
           VITE_TG_MOD_PROXY: ${{ vars.TG_MOD_PROXY_URL || 'https://api.tinkerglass.org' }}
           VITE_TG_REPO: ${{ github.server_url }}/${{ github.repository }}
+          # The public Chinese deployment ships the tested localized plugins
+          # with the site and uses its bundled installer for every visitor.
+          VITE_TG_LOCALIZED_DEPLOY: "1"
       - uses: actions/upload-artifact@v7
         with:
           name: tinkerglass-zh-cn-site

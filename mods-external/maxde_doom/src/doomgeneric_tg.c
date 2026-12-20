@@ -1,0 +1,1086 @@
+/*
+ * Doom on the DJI Goggles 3.
+ *
+ * The screen and the buttons come from tg_ui. Head aim comes from the hub IMU.
+ * Doom itself is doomgeneric, drawing 320x200; this file scales that into the
+ * 1920x1080 canvas and turns the stick into Doom keys.
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+#include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <time.h>
+#include <unistd.h>
+
+#include <linux/input.h>
+
+#include "doomgeneric.h"
+#include "dg_look.h"
+
+/* Doom key codes (doomkeys.h). Not that header: it redefines KEY_* from linux/input.h. */
+#define DOOM_UP 0xad
+#define DOOM_DOWN 0xaf
+#define DOOM_LEFT 0xac
+#define DOOM_RIGHT 0xae
+#define DOOM_STRAFE_L 0xa0
+#define DOOM_STRAFE_R 0xa1
+#define DOOM_USE 0xa2
+#define DOOM_FIRE 0xa3
+/* Doom has no default keys for these two; main() binds them to keys Doom does not use. */
+#define DOOM_PREV_WEAPON '['
+#define DOOM_NEXT_WEAPON ']'
+extern int key_prevweapon, key_nextweapon;   /* m_controls.c */
+#include "tg_hub.h"
+#include "tg_ui.h"
+#include "tgc.h"
+#include "tg_maxde_doom_contract.h"
+#include "ui_internal.h"
+
+#define SCALE 5
+#define VIEW_W (DOOMGENERIC_RESX * SCALE)
+#define VIEW_H (DOOMGENERIC_RESY * SCALE)
+#define VIEW_X ((TG_UI_W - VIEW_W) / 2)
+#define VIEW_Y ((TG_UI_H - VIEW_H) / 2)
+
+int dg_look_head = 1;          /* engine: continuous yaw/pitch (any mode but Stick) */
+float dg_yaw_delta;
+float dg_pitch_deg;
+int dg_recenter;
+unsigned dg_yaw_base;
+int dg_yaw_base_valid;
+
+/* How the view is aimed. Stick L/R strafes in every mode except Stick (there it turns).
+ * Motion is the controller's left/right tilt via the AR cursor on ext_touch (up/down
+ * ignored). The cursor jitters when held still, so Motion uses a dead zone and a
+ * low-pass on the yaw. */
+enum { LOOK_HEAD, LOOK_MOTION, LOOK_STICK, LOOK_N };
+static const char *const LOOK_NAME[LOOK_N] = { "Head", "Motion", "Stick" };
+#define MOTION_DEAD_PX 48     /* pointer noise inside this is "still" */
+#define MOTION_SMOOTH 0.12f   /* how fast filtered yaw follows the raw value */
+#define MOTION_YAW_SPAN 28.f  /* degrees at full half-screen and sens 5 */
+
+static tg_ui *g_ui;
+static int g_quit;
+static int g_pause;
+static int g_skill = 3;
+static int g_episode = 1;
+static int g_sens = 5;
+static int g_look = LOOK_HEAD;
+static int g_hub = -1;
+static int g_have_ref;
+static float g_yaw_ref;
+static float g_last_yaw;
+static float g_last_pitch;
+static int g_have_sample;
+static int g_mx, g_my, g_m_have;           /* latest controller pointer */
+static int g_mx_ref, g_my_ref, g_m_ref;    /* recenter of that pointer */
+static float g_m_yaw_filt;                 /* smoothed Motion yaw */
+static int g_m_filt;
+static int g_back_down;
+static int g_back_in_menu;     /* the Back that opened the pause menu is still down */
+static int g_use_down;
+static int64_t g_back_at;
+#define MENU_HOLD_MS 600
+
+static unsigned char g_q_key[64];
+static unsigned char g_q_down[64];
+static int g_qh, g_qt;
+
+static unsigned char g_held_key[8];
+static int g_held[8];
+
+static const char *SKILL[] = { "Too young to die", "Not too rough", "Hurt me plenty", "Ultra-Violence", "Nightmare" };
+
+static int look_hub(void) { return g_look == LOOK_HEAD; }
+static int look_pad(void) { return g_look == LOOK_MOTION; }
+static int look_strafe(void) { return g_look != LOOK_STICK; }
+
+static void enqueue(int down, unsigned char key) {
+    int next = (g_qt + 1) % 64;
+    if (next == g_qh) return;
+    g_q_key[g_qt] = key;
+    g_q_down[g_qt] = (unsigned char)(down ? 1 : 0);
+    g_qt = next;
+}
+
+static void release_held(void) {
+    for (int i = 0; i < 8; i++) {
+        if (!g_held[i]) continue;
+        enqueue(0, g_held_key[i]);
+        g_held[i] = 0;
+    }
+}
+
+static float wrap_deg(float d) {
+    while (d > 180.f) d -= 360.f;
+    while (d < -180.f) d += 360.f;
+    return d;
+}
+
+static float sens_scale(void) {
+    float s = g_sens / 5.f;
+    if (s < 0.2f) s = 0.2f;
+    return s;
+}
+
+static void apply_sample(float yaw, float pitch) {
+    g_last_yaw = yaw;
+    g_last_pitch = pitch;
+    g_have_sample = 1;
+    if (!g_have_ref) {
+        g_yaw_ref = yaw;
+        g_have_ref = 1;
+        dg_recenter = 1;
+    }
+}
+
+/* Left/right tilt → yaw degrees. Dead zone, then a soft scale, then smoothing. */
+static float motion_yaw_raw(void) {
+    int dx = g_mx - g_mx_ref;
+    if (dx > -MOTION_DEAD_PX && dx < MOTION_DEAD_PX) dx = 0;
+    else if (dx > 0) dx -= MOTION_DEAD_PX;
+    else dx += MOTION_DEAD_PX;
+    return (float)dx / (float)(TG_UI_W / 2) * MOTION_YAW_SPAN * sens_scale();
+}
+
+/* Build dg_yaw_delta / dg_pitch_deg from the active look sources. */
+static void look_compose(void) {
+    float yaw = 0, pitch = 0;
+    float s = sens_scale();
+    if (look_hub() && g_have_ref) {
+        yaw = wrap_deg(g_last_yaw - g_yaw_ref) * s;
+        pitch = g_last_pitch * s;
+    }
+    if (look_pad() && g_m_have) {
+        float myaw;
+        if (!g_m_ref) {
+            g_mx_ref = g_mx;
+            g_my_ref = g_my;
+            g_m_ref = 1;
+            g_m_yaw_filt = 0;
+            g_m_filt = 1;
+            dg_recenter = 1;
+        }
+        myaw = motion_yaw_raw();
+        if (!g_m_filt) {
+            g_m_yaw_filt = myaw;
+            g_m_filt = 1;
+        } else {
+            g_m_yaw_filt += (myaw - g_m_yaw_filt) * MOTION_SMOOTH;
+        }
+        yaw = g_m_yaw_filt;            /* left/right only; no pitch from the controller */
+        pitch = 0;
+    }
+    if (g_look == LOOK_STICK) {
+        yaw = 0;
+        pitch = 0;
+    }
+    dg_yaw_delta = yaw;
+    dg_pitch_deg = pitch;
+}
+
+static void hub_close(void) {
+    if (g_hub >= 0) tg_hub_close(g_hub);
+    g_hub = -1;
+}
+
+static int hub_open(void) {
+    int st;
+    tg_hub_welcome w;
+    if (g_hub >= 0) return 0;
+    g_hub = tg_hub_open("maxde_doom", &w, &st);
+    if (g_hub < 0) {
+        tgc_log('W', "doom", "hub: %s", tg_hub_strerror(st));
+        return -1;
+    }
+    st = tg_hub_subscribe(g_hub, TG_HUB_TOPIC_IMU);
+    if (st != TG_HUB_OK) {
+        tgc_log('W', "doom", "imu: %s", tg_hub_strerror(st));
+        hub_close();
+        return -1;
+    }
+    tgc_log('I', "doom", "imu on");
+    return 0;
+}
+
+static void hub_poll(void) {
+    if (g_hub < 0) return;
+    for (;;) {
+        tg_hub_msg m;
+        int r = tg_hub_recv(g_hub, &m, 0);
+        if (r == 0) return;
+        if (r < 0) {
+            tgc_log('W', "doom", "imu dropped");
+            hub_close();
+            return;
+        }
+        if (m.hdr.type == TG_HUB_SAMPLE && m.hdr.topic == TG_HUB_TOPIC_IMU) {
+            float yaw, pitch, roll;
+            tg_hub_imu_ypr(&m.u.imu, &yaw, &pitch, &roll);
+            apply_sample(yaw, pitch);
+        }
+    }
+}
+
+static void recenter(void) {
+    if (look_hub()) hub_poll();
+    if (g_have_sample) g_yaw_ref = g_last_yaw;
+    g_have_ref = g_have_sample;
+    if (g_m_have) {
+        g_mx_ref = g_mx;
+        g_my_ref = g_my;
+        g_m_ref = 1;
+        g_m_yaw_filt = 0;
+        g_m_filt = 1;
+    } else {
+        g_m_ref = 0;
+        g_m_filt = 0;
+    }
+    look_compose();
+    dg_recenter = 1;
+}
+
+static void set_look(int mode) {
+    if (mode < 0) mode = LOOK_N - 1;
+    if (mode >= LOOK_N) mode = 0;
+    g_look = mode;
+    dg_look_head = g_look != LOOK_STICK;
+    if (look_hub()) {
+        if (hub_open() == 0) recenter();
+        else look_compose();
+    } else {
+        hub_close();
+        if (g_look == LOOK_MOTION) {
+            g_m_ref = 0;               /* next pointer sample is straight ahead */
+            g_m_filt = 0;
+        }
+        look_compose();
+    }
+}
+
+static void save_cfg(void) {
+    char sens[8];
+    const char *keys[] = { "look", "sensitivity" };
+    const char *vals[2];
+    snprintf(sens, sizeof sens, "%d", g_sens);
+    vals[0] = LOOK_NAME[g_look];
+    vals[1] = sens;
+    tgc_cfg_set("maxde_doom", 2, keys, vals, NULL, NULL, 0);
+}
+
+static void load_cfg(void) {
+    char v[32];
+    if (tgc_cfg_get("maxde_doom", "look", v, sizeof v) >= 0) {
+        g_look = LOOK_HEAD;
+        for (int i = 0; i < LOOK_N; i++)
+            if (!strcmp(v, LOOK_NAME[i])) { g_look = i; break; }
+        if (!strcmp(v, "Head+Motion")) g_look = LOOK_HEAD;   /* removed */
+    }
+    dg_look_head = g_look != LOOK_STICK;
+    if (tgc_cfg_get("maxde_doom", "sensitivity", v, sizeof v) >= 0) {
+        int n = atoi(v);
+        if (n >= 1 && n <= 10) g_sens = n;
+    }
+}
+
+static int bundled_iwad(char *out, size_t n) {
+    char exe[512];
+    ssize_t r = readlink("/proc/self/exe", exe, sizeof exe - 1);
+    if (r <= 0 || (size_t)r >= sizeof exe) return 0;
+    exe[r] = 0;
+    char *slash = strrchr(exe, '/');
+    if (!slash) return 0;
+    *slash = 0;
+    slash = strrchr(exe, '/');
+    if (!slash) return 0;
+    *slash = 0;
+    snprintf(out, n, "%s/assets/doom1.wad", exe);
+    return access(out, R_OK) == 0;
+}
+
+static int find_iwad(char *out, size_t n) {
+    const char *dir = getenv("TG_DATA_DIR");
+    const char *names[] = {
+        "iwad.wad", "doom1.wad", "DOOM1.WAD", "freedoom1.wad", "freedoom2.wad",
+        "doom.wad", "DOOM.WAD", "doom2.wad", "DOOM2.WAD", NULL
+    };
+    if (!dir || !*dir) dir = "/data/vendor/tinkerglass/data/maxde_doom";
+    for (int i = 0; names[i]; i++) {
+        snprintf(out, n, "%s/%s", dir, names[i]);
+        if (access(out, R_OK) == 0) return 1;
+    }
+    if (bundled_iwad(out, n)) return 1;
+    snprintf(out, n, "%s/iwad.wad", dir);
+    return 0;
+}
+
+static int lump_named(const unsigned char *n, const char *want) {
+    size_t len = strlen(want);
+    if (len > 8 || strncasecmp((const char *)n, want, len) != 0) return 0;
+    for (size_t i = len; i < 8; i++) if (n[i] != 0 && n[i] != ' ') return 0;
+    return 1;
+}
+
+/* The app stores every upload as iwad.wad. Doom II, TNT and Plutonia all
+ * contain MAP01, so the filename cannot separate them. TNT has REDTNT2,
+ * Plutonia has CAMO1. */
+static const char *wad_pack(const char *path) {
+    FILE *f = fopen(path, "rb");
+    unsigned char hdr[12];
+    int32_t nlumps, offs;
+    int tnt = 0, plut = 0;
+    if (!f) return NULL;
+    if (fread(hdr, 1, 12, f) != 12 || memcmp(hdr, "IWAD", 4) != 0) {
+        fclose(f);
+        return NULL;
+    }
+    memcpy(&nlumps, hdr + 4, 4);
+    memcpy(&offs, hdr + 8, 4);
+    if (nlumps < 1 || nlumps > 20000 || fseek(f, offs, SEEK_SET) != 0) {
+        fclose(f);
+        return NULL;
+    }
+    for (int32_t i = 0; i < nlumps; i++) {
+        unsigned char ent[16];
+        if (fread(ent, 1, 16, f) != 16) break;
+        if (lump_named(ent + 8, "REDTNT2")) tnt = 1;
+        else if (lump_named(ent + 8, "CAMO1")) plut = 1;
+    }
+    fclose(f);
+    if (tnt) return "tnt";
+    if (plut) return "plutonia";
+    return NULL;
+}
+
+/* tg dev snap writes a request file; the UI toolkit answers it from tg_ui_key,
+ * which this loop does not use, so answer it here. */
+static void answer_snap(void) {
+    char req[TGC_PATH_MAX], buf[16] = "";
+    if (!g_ui) return;
+    tgc_join(req, sizeof req, TG_PATH_RUN, TG_FILE_SCREENCAP_REQ);
+    if (access(req, F_OK) != 0) return;
+    long n = tgc_read(req, buf, sizeof buf);
+    unlink(req);
+    int s = n > 0 ? atoi(buf) : 1;
+    if (s != 2 && s != 4) s = 1;
+    int w = TG_UI_W / s, h = TG_UI_H / s;
+    uint32_t *o = malloc((size_t)w * h * 4);
+    if (!o) return;
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            unsigned sum[4] = { 0, 0, 0, 0 };
+            for (int dy = 0; dy < s; dy++) {
+                for (int dx = 0; dx < s; dx++) {
+                    uint32_t p = g_ui->px[(size_t)(y * s + dy) * TG_UI_W + x * s + dx];
+                    for (int c = 0; c < 4; c++) sum[c] += (p >> (8 * c)) & 255;
+                }
+            }
+            uint32_t v = 0;
+            for (int c = 0; c < 4; c++) v |= (sum[c] / (unsigned)(s * s)) << (8 * c);
+            o[(size_t)y * w + x] = v;
+        }
+    }
+    char outp[TGC_PATH_MAX];
+    tgc_join(outp, sizeof outp, TG_PATH_RUN, TG_FILE_SCREENCAP);
+    tgc_write_atomic(outp, o, (size_t)w * h * 4, 0644);
+    free(o);
+}
+
+static const struct { const char *dev; int code; int key; } KEYMAP[] = {
+    { TG_KEY_UP_DEV, TG_KEY_UP_CODE, TG_UI_UP },
+    { TG_KEY_DOWN_DEV, TG_KEY_DOWN_CODE, TG_UI_DOWN },
+    { TG_KEY_LEFT_DEV, TG_KEY_LEFT_CODE, TG_UI_LEFT },
+    { TG_KEY_RIGHT_DEV, TG_KEY_RIGHT_CODE, TG_UI_RIGHT },
+    { TG_KEY_OK_DEV, TG_KEY_OK_CODE, TG_UI_OK },
+    { TG_KEY_BACK_DEV, TG_KEY_BACK_CODE, TG_UI_BACK },
+};
+
+#ifdef input_event_sec
+#define EV_MS(e) ((int64_t)(e)->input_event_sec * 1000 + (e)->input_event_usec / 1000)
+#else
+#define EV_MS(e) ((int64_t)(e)->time.tv_sec * 1000 + (e)->time.tv_usec / 1000)
+#endif
+
+/* ---- the stick --------------------------------------------------------------
+ * What the stick sends (recorded on fw 01.00.1600, sampled every 60 ms): it is
+ * in one direction at a time, never two. Moving from one direction straight to
+ * another sends only the press of the new one. The release comes when the stick
+ * returns to the middle, and only for the direction it was in last. So a
+ * direction left sideways stays down in the kernel, and the kernel then drops
+ * that key's next press as a repeat of a key that is already down: the stick
+ * can go back there, or be pushed there again, without any event.
+ *
+ * Two things follow. Reading: a press means the stick is there now, a release
+ * means it is in the middle and nothing is held. Repairing: the key the stick
+ * left gets the release it never got, written into the input device, so its
+ * next press arrives. That write comes back to us as an event, which is not
+ * the stick returning to the middle; g_echo counts those.
+ *
+ * Forward plus strafe: the stick cannot say both, so the direction it came
+ * from stays held as long as the new one is at a right angle to it, until the
+ * stick goes back there or to the middle. */
+#define STICK_HEAL_MS 50      /* under one sample: the stick cannot have moved on yet */
+#define STICK_LINGER_MS 150   /* a diagonal that flips between its two directions stays one */
+static int g_inj_fd = -1;
+static int g_k_down[8];       /* the kernel's key state as the events imply it, by TG_UI_* */
+static int g_echo[8];
+static int g_cur, g_combo, g_linger;
+static int64_t g_linger_until;
+static const int STICK[4] = { TG_UI_UP, TG_UI_DOWN, TG_UI_LEFT, TG_UI_RIGHT };
+
+static int stick_dir(int key) {
+    return key == TG_UI_UP || key == TG_UI_DOWN || key == TG_UI_LEFT || key == TG_UI_RIGHT;
+}
+
+static int stick_opposite(int a, int b) {
+    return (a == TG_UI_UP && b == TG_UI_DOWN) || (a == TG_UI_DOWN && b == TG_UI_UP) ||
+           (a == TG_UI_LEFT && b == TG_UI_RIGHT) || (a == TG_UI_RIGHT && b == TG_UI_LEFT);
+}
+
+static int stick_code(int key) {
+    for (size_t k = 0; k < sizeof KEYMAP / sizeof KEYMAP[0]; k++)
+        if (KEYMAP[k].key == key) return KEYMAP[k].code;
+    return -1;
+}
+
+/* How long ago the kernel stamped this event. The clock is the wall clock
+ * unless someone changed it; whichever fits is taken. */
+static long ev_age_ms(const struct input_event *ev) {
+    static const clockid_t clocks[2] = { CLOCK_REALTIME, CLOCK_MONOTONIC };
+    int64_t t = EV_MS(ev);
+    long best = -1;
+    for (int i = 0; i < 2; i++) {
+        struct timespec ts;
+        if (clock_gettime(clocks[i], &ts) != 0) continue;
+        int64_t d = (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000 - t;
+        if (d < 0 && d > -20) d = 0;
+        if (d >= 0 && (best < 0 || d < best)) best = (long)d;
+    }
+    return best < 0 ? 1000000 : best;
+}
+
+static void stick_inject_release(int key) {
+    struct input_event ev[2];
+    int code = stick_code(key);
+    if (g_inj_fd < 0 || code < 0) return;
+    memset(ev, 0, sizeof ev);
+    ev[0].type = EV_KEY;
+    ev[0].code = (unsigned short)code;
+    ev[1].type = EV_SYN;
+    ev[1].code = SYN_REPORT;
+    if (write(g_inj_fd, ev, sizeof ev) != (ssize_t)sizeof ev) {
+        tgc_log('W', "doom", "stick: release of key %d not written (%s); a direction can miss a press", code, strerror(errno));
+        close(g_inj_fd);
+        g_inj_fd = -1;
+        return;
+    }
+    g_k_down[key] = 0;
+    g_echo[key]++;
+}
+
+/* Release every direction the kernel still holds except `keep`. */
+static void stick_heal(int keep) {
+    for (int i = 0; i < 4; i++)
+        if (STICK[i] != keep && g_k_down[STICK[i]]) stick_inject_release(STICK[i]);
+}
+
+/* Keys left down before we started are unknown: release all four once. */
+static void stick_open(void) {
+    char p[64];
+    snprintf(p, sizeof p, "%s/%s", TG_PATH_INPUT_DIR, TG_KEY_UP_DEV);
+    g_inj_fd = open(p, O_WRONLY | O_CLOEXEC | O_NONBLOCK);
+    if (g_inj_fd < 0) {
+        tgc_log('W', "doom", "stick: %s not writable (%s); a direction can miss a press", p, strerror(errno));
+        return;
+    }
+    for (int i = 0; i < 4; i++) stick_inject_release(STICK[i]);
+}
+
+/* One stick key event. 1 = it was our own release coming back: not for the caller. */
+static int stick_event(int key, const struct input_event *ev) {
+    if (ev->value == 0) {
+        g_k_down[key] = 0;
+        if (g_echo[key] > 0) {
+            g_echo[key]--;
+            return 1;
+        }
+        g_cur = g_combo = g_linger = 0;
+        stick_heal(0);
+        return 0;
+    }
+    if (ev->value != 1) return 0;
+    g_echo[key] = 0;       /* a release of ours would have come before this press */
+    g_k_down[key] = 1;
+    if (key != g_cur) {
+        if (key == g_combo) {              /* back where it came from: the other one ends */
+            g_linger = g_cur;
+            g_linger_until = tgc_mono_ms() + STICK_LINGER_MS;
+            g_combo = 0;
+        } else if (g_cur && !stick_opposite(g_cur, key)) {
+            g_combo = g_cur;
+        }
+        g_cur = key;
+        if (g_linger == key) g_linger = 0;
+    }
+    if (ev_age_ms(ev) < STICK_HEAL_MS) stick_heal(key);
+    return 0;
+}
+
+/* ---- the motion controller --------------------------------------------------
+ * What an RC Motion 3 sends to the goggles with the drone off (recorded on fw
+ * 01.00.1600). It arrives as input devices of its own, found by name: their
+ * numbers depend on when the controller connected.
+ *
+ *   wheel_keys  the joystick as four keys with real presses and releases, two
+ *               at once on a diagonal (so none of the stick's repairs); the
+ *               dial as one 10 ms press per detent, a different key for each
+ *               direction; and one button
+ *   ext_touch   the pointer as positions, about 200 a second, and the trigger
+ *               as a contact: ABS_MT_TRACKING_ID 0, then -1 when it is let go
+ *   ext_key     a Back key
+ *
+ * Here the joystick is the stick, the trigger is fire (and OK in menus), the
+ * button and Back are Back, and the dial is two keys of its own. The pointer
+ * is not used. A joystick click sends nothing of its own.
+ *
+ * Nobody reads while a level loads, and the pointer fills its device's queue
+ * within a second. The kernel then drops events and says so (SYN_DROPPED);
+ * what was held on that device counts as let go, because its release may be
+ * among the dropped ones and the state cannot be asked for (no EVIOCG* under
+ * enforcing). */
+#define PAD_DIAL_A 8          /* after tg_ui's keys: one detent of the dial */
+#define PAD_DIAL_B 9
+#define PAD_FIRE   10         /* the trigger: fire in the game, OK in menus */
+#define PAD_SCAN_MS 3000
+enum { PAD_KEYS, PAD_TOUCH, PAD_BACK, PAD_N };
+static const char *const PAD_NAME[PAD_N] = { "wheel_keys", "ext_touch", "ext_key" };
+static int g_pad_fd[PAD_N] = { -1, -1, -1 };
+static int g_pad_off;         /* the device names cannot be read: no controller */
+static int64_t g_pad_scan_at;
+static int g_pad_dir[8];      /* joystick directions held, by TG_UI_* */
+static int g_pad_fire;        /* trigger held */
+static int g_ok_glass;        /* the goggles' stick click held */
+static int g_pad_back[PAD_N]; /* this device's Back held */
+
+static int g_pend_key[32], g_pend_val[32];
+static int g_pend_h, g_pend_t;
+
+static void pend(int key, int value) {
+    int next = (g_pend_t + 1) % 32;
+    if (next == g_pend_h) return;
+    g_pend_key[g_pend_t] = key;
+    g_pend_val[g_pend_t] = value;
+    g_pend_t = next;
+}
+
+static int pend_pop(int *key, int *value) {
+    if (g_pend_h == g_pend_t) return 0;
+    *key = g_pend_key[g_pend_h];
+    *value = g_pend_val[g_pend_h];
+    g_pend_h = (g_pend_h + 1) % 32;
+    return 1;
+}
+
+/* Look for the controller's devices that are not open yet. */
+static void pad_scan(void) {
+    int64_t now = tgc_mono_ms();
+    int missing = 0;
+    for (int j = 0; j < PAD_N; j++) missing += g_pad_fd[j] < 0;
+    if (g_pad_off || !missing || now < g_pad_scan_at) return;
+    g_pad_scan_at = now + PAD_SCAN_MS;
+    for (int i = 0; i < 16; i++) {
+        char p[64], name[64];
+        snprintf(p, sizeof p, "%s/event%d", TG_PATH_INPUT_DIR, i);
+        int fd = open(p, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+        if (fd < 0) continue;
+        memset(name, 0, sizeof name);
+        if (ioctl(fd, EVIOCGNAME(sizeof name - 1), name) < 0) {
+            tgc_log('W', "doom", "controller: name of %s not readable (%s); no controller", p, strerror(errno));
+            g_pad_off = 1;
+            close(fd);
+            return;
+        }
+        for (int j = 0; j < PAD_N; j++) {
+            if (g_pad_fd[j] >= 0 || strcmp(name, PAD_NAME[j])) continue;
+            g_pad_fd[j] = fd;
+            fd = -1;
+            tgc_log('I', "doom", "controller: %s is %s", name, p);
+            break;
+        }
+        if (fd >= 0) close(fd);
+    }
+}
+
+/* Whatever this device held is let go: it went away, or the kernel dropped events. */
+static void pad_let_go(int which) {
+    if (which == PAD_KEYS) {
+        for (int i = 0; i < 4; i++) {
+            if (!g_pad_dir[STICK[i]]) continue;
+            g_pad_dir[STICK[i]] = 0;
+            pend(STICK[i], 0);
+        }
+    }
+    if (which == PAD_TOUCH && g_pad_fire) {
+        g_pad_fire = 0;
+        pend(PAD_FIRE, 0);
+    }
+    if (g_pad_back[which]) {       /* forgotten, not released: a release would be a tap */
+        g_pad_back[which] = 0;
+        g_back_down = 0;
+    }
+}
+
+static void pad_back(int which, int value) {
+    g_pad_back[which] = value;
+    pend(TG_UI_BACK, value);
+}
+
+static void pad_event(int which, const struct input_event *ev) {
+    if (ev->type == EV_SYN && ev->code == SYN_DROPPED) {
+        pad_let_go(which);
+        return;
+    }
+    if (which == PAD_TOUCH) {
+        if (ev->type != EV_ABS) return;
+        if (ev->code == ABS_MT_POSITION_X) { g_mx = ev->value; g_m_have = 1; return; }
+        if (ev->code == ABS_MT_POSITION_Y) { g_my = ev->value; g_m_have = 1; return; }
+        if (ev->code != ABS_MT_TRACKING_ID) return;
+        int down = ev->value >= 0;
+        if (down == g_pad_fire) return;
+        g_pad_fire = down;
+        pend(PAD_FIRE, down);
+        return;
+    }
+    if (ev->type != EV_KEY || (ev->value != 0 && ev->value != 1)) return;
+    if (which == PAD_BACK) {
+        if (ev->code == KEY_BACK) pad_back(which, ev->value);
+        return;
+    }
+    int dir = ev->code == TG_CTRL_KEY_UP_CODE ? TG_UI_UP :
+              ev->code == TG_CTRL_KEY_DOWN_CODE ? TG_UI_DOWN :
+              ev->code == TG_CTRL_KEY_LEFT_CODE ? TG_UI_LEFT :
+              ev->code == TG_CTRL_KEY_RIGHT_CODE ? TG_UI_RIGHT : 0;
+    if (dir) {
+        g_pad_dir[dir] = ev->value;
+        pend(dir, ev->value);
+    } else if (ev->code == TG_CTRL_KEY_BUTTON_CODE) {
+        pad_back(which, ev->value);
+    } else if (ev->value == 1 && ev->code == TG_CTRL_KEY_DIAL_A_CODE) {
+        pend(PAD_DIAL_A, 1);
+    } else if (ev->value == 1 && ev->code == TG_CTRL_KEY_DIAL_B_CODE) {
+        pend(PAD_DIAL_B, 1);
+    }
+}
+
+/* Everything this device has queued. */
+static void pad_read(int which) {
+    struct input_event ev[64];
+    for (;;) {
+        ssize_t r = read(g_pad_fd[which], ev, sizeof ev);
+        if (r < 0 && errno == EINTR) continue;
+        if (r < 0 && errno == EAGAIN) return;
+        if (r <= 0) {              /* the controller went off: its device is gone */
+            tgc_log('I', "doom", "controller: %s gone", PAD_NAME[which]);
+            close(g_pad_fd[which]);
+            g_pad_fd[which] = -1;
+            pad_let_go(which);
+            return;
+        }
+        size_t n = (size_t)r / sizeof ev[0];
+        for (size_t i = 0; i < n; i++) pad_event(which, &ev[i]);
+        if (n < sizeof ev / sizeof ev[0]) return;
+    }
+}
+
+/* One decoded button event. Stick, OK and Back pass the evdev value through:
+ * 1 press, 0 release, 2 repeat. In the game a short Back opens doors and a held
+ * Back opens the pause menu; that split is not done here. The controller's
+ * events come the same way, as the keys it stands for or as PAD_DIAL_*. */
+static int raw_event(int timeout_ms, int *tgkey, int *value) {
+    static const char *devs[2] = { TG_KEY_BACK_DEV, TG_KEY_UP_DEV };
+    int64_t end = tgc_mono_ms() + timeout_ms;
+    if (!g_ui || g_ui->key_fd[0] < 0) return 0;
+    for (;;) {
+        if (pend_pop(tgkey, value)) return 1;
+        pad_scan();
+        int wait = 0;
+        if (timeout_ms > 0) {
+            int64_t left = end - tgc_mono_ms();
+            if (left <= 0) return 0;
+            wait = (int)left;
+        }
+        struct pollfd pf[2 + PAD_N] = {
+            { g_ui->key_fd[0], POLLIN, 0 },
+            { g_ui->key_fd[1], POLLIN, 0 },
+        };
+        int which[2 + PAD_N], nfd = 2;
+        for (int j = 0; j < PAD_N; j++) {
+            if (g_pad_fd[j] < 0) continue;
+            pf[nfd] = (struct pollfd){ g_pad_fd[j], POLLIN, 0 };
+            which[nfd++] = j;
+        }
+        int r = poll(pf, (nfds_t)nfd, wait);
+        if (r < 0 && errno == EINTR) continue;
+        if (r <= 0) {
+            /* a release of ours is in the stick's queue before the write returns: none left to wait for */
+            if (r == 0) memset(g_echo, 0, sizeof g_echo);
+            if (timeout_ms <= 0 || tgc_mono_ms() >= end) return 0;
+            continue;
+        }
+        for (int i = 2; i < nfd; i++)
+            if (pf[i].revents & (POLLIN | POLLERR | POLLHUP)) pad_read(which[i]);
+        for (int i = 0; i < 2; i++) {
+            if (!(pf[i].revents & POLLIN)) continue;
+            struct input_event ev;
+            if (read(g_ui->key_fd[i], &ev, sizeof ev) != (ssize_t)sizeof ev) continue;
+            if (ev.type != EV_KEY) continue;
+            for (size_t k = 0; k < sizeof KEYMAP / sizeof KEYMAP[0]; k++) {
+                if (strcmp(KEYMAP[k].dev, devs[i]) || KEYMAP[k].code != ev.code) continue;
+                if (stick_dir(KEYMAP[k].key) && stick_event(KEYMAP[k].key, &ev)) break;
+                *tgkey = KEYMAP[k].key;
+                *value = ev.value;
+                return 1;
+            }
+        }
+    }
+}
+
+static int doom_for(int key) {
+    switch (key) {
+    case TG_UI_UP: return DOOM_UP;
+    case TG_UI_DOWN: return DOOM_DOWN;
+    case TG_UI_LEFT: return look_strafe() ? DOOM_STRAFE_L : DOOM_LEFT;
+    case TG_UI_RIGHT: return look_strafe() ? DOOM_STRAFE_R : DOOM_RIGHT;
+    case TG_UI_OK: return DOOM_FIRE;
+    default: return 0;
+    }
+}
+
+static void set_held(int slot, unsigned char doom, int down) {
+    if (slot < 0 || slot >= 8) return;
+    if (down) {
+        if (g_held[slot] && g_held_key[slot] == doom) return;
+        if (g_held[slot]) enqueue(0, g_held_key[slot]);
+        g_held[slot] = 1;
+        g_held_key[slot] = doom;
+        enqueue(1, doom);
+    } else if (g_held[slot]) {
+        g_held[slot] = 0;
+        enqueue(0, g_held_key[slot]);
+    }
+}
+
+/* Doom samples use once per tic. A press and release in the same read never
+ * sets BT_USE, so the release waits until the next read. */
+static void use_tap(void) {
+    if (g_use_down) return;
+    enqueue(1, DOOM_USE);
+    g_use_down = 1;
+}
+
+/* Doom changes weapon on the press alone, so the release can follow at once. */
+static void weapon_tap(unsigned char doom) {
+    enqueue(1, doom);
+    enqueue(0, doom);
+}
+
+/* Doom's movement keys follow where the stick is (see "the stick" above), and
+ * the controller's joystick, which says by itself what it holds. */
+static void stick_apply(void) {
+    if (g_linger && tgc_mono_ms() >= g_linger_until) g_linger = 0;
+    for (int i = 0; i < 4; i++) {
+        int d = STICK[i];
+        if (d == g_cur || d == g_combo || d == g_linger || g_pad_dir[d]) set_held(d, (unsigned char)doom_for(d), 1);
+        else set_held(d, 0, 0);
+    }
+}
+
+static void poll_game_keys(void) {
+    int key, value;
+    if (g_use_down) {
+        enqueue(0, DOOM_USE);
+        g_use_down = 0;
+    }
+    while (raw_event(0, &key, &value)) {
+        if (key == TG_UI_BACK) {           /* a tap uses, a hold pauses */
+            if (value == 1) {
+                g_back_down = 1;
+                g_back_at = tgc_mono_ms();
+            } else if (value == 0 && g_back_down) {
+                g_back_down = 0;
+                use_tap();
+            }
+            continue;
+        }
+        if (stick_dir(key)) continue;      /* raw_event keeps the stick's and the joystick's state */
+        if (key == PAD_DIAL_A || key == PAD_DIAL_B) {
+            weapon_tap(key == PAD_DIAL_A ? DOOM_PREV_WEAPON : DOOM_NEXT_WEAPON);
+            continue;
+        }
+        if (key == TG_UI_OK) {             /* stick click; the trigger updates g_pad_fire itself */
+            g_ok_glass = value == 1 || value == 2;
+            continue;
+        }
+        if (key == PAD_FIRE) continue;     /* g_pad_fire already set */
+        int doom = doom_for(key);
+        if (!doom) continue;
+        set_held(key, doom, value == 1 || value == 2);
+    }
+    stick_apply();
+    set_held(TG_UI_OK, DOOM_FIRE, g_ok_glass || g_pad_fire);
+    if (g_back_down && tgc_mono_ms() - g_back_at >= MENU_HOLD_MS) {
+        g_back_down = 0;
+        g_back_in_menu = 1;
+        g_pause = 1;
+        release_held();
+    }
+}
+
+static void draw_menu(const char *title, const char *subtitle, const tg_ui_item *items, int n, int sel) {
+    const tg_ui_tab tab = { .label = "Doom", .icon = TG_ICON_APPS };
+    const tg_ui_screen screen = { .tabs = &tab, .ntabs = 1, .tab = 0, .focus = 1,
+                                  .head = { .title = title, .status = subtitle },
+                                  .items = items, .n = n, .sel = sel,
+                                  .hint = "LEFT/RIGHT  change" };
+    tg_ui_pane(g_ui, &screen);
+    tg_ui_present(g_ui);
+    answer_snap();
+}
+
+/* 1 = start or resume, 0 = leave the app. `pause_menu` is the in-game one. */
+static int run_menu(int pause_menu, int have_iwad) {
+    static char sens_txt[8], ep_txt[4], skill_txt[24], look_txt[16];
+    int sel = 0;
+    const int n = pause_menu ? 5 : 6;
+    if (!pause_menu && tgc_mono_ms() - g_ui->opened_ms < 400) {
+        draw_menu("Doom", "One moment", NULL, 0, 0);
+        while (tgc_mono_ms() - g_ui->opened_ms < 400) usleep(20000);
+        int k, v;
+        while (raw_event(0, &k, &v)) {}
+    }
+    for (;;) {
+        snprintf(sens_txt, sizeof sens_txt, "%d", g_sens);
+        snprintf(ep_txt, sizeof ep_txt, "%d", g_episode);
+        snprintf(skill_txt, sizeof skill_txt, "%s", SKILL[g_skill - 1]);
+        snprintf(look_txt, sizeof look_txt, "%s", LOOK_NAME[g_look]);
+        tg_ui_item items[6];
+        memset(items, 0, sizeof items);
+        if (pause_menu) {
+            items[0] = (tg_ui_item){ "Continue", NULL, NULL, TG_ITEM_ACTION };
+            items[1] = (tg_ui_item){ "Recenter", "Zero the view here", NULL, TG_ITEM_ACTION };
+            items[2] = (tg_ui_item){ "Controls", NULL, look_txt, TG_ITEM_CHOICE };
+            items[3] = (tg_ui_item){ "Sensitivity", NULL, sens_txt, TG_ITEM_SLIDER, g_sens, 1, 10 };
+            items[4] = (tg_ui_item){ "Quit", NULL, NULL, TG_ITEM_ACTION };
+        } else {
+            items[0] = (tg_ui_item){ "Play", have_iwad ? NULL : "No IWAD", NULL, TG_ITEM_ACTION };
+            items[1] = (tg_ui_item){ "Episode", NULL, ep_txt, TG_ITEM_CHOICE };
+            items[2] = (tg_ui_item){ "Skill", NULL, skill_txt, TG_ITEM_CHOICE };
+            items[3] = (tg_ui_item){ "Controls", NULL, look_txt, TG_ITEM_CHOICE };
+            items[4] = (tg_ui_item){ "Sensitivity", NULL, sens_txt, TG_ITEM_SLIDER, g_sens, 1, 10 };
+            items[5] = (tg_ui_item){ "Quit", NULL, NULL, TG_ITEM_ACTION };
+        }
+        const char *sub = pause_menu ? "Paused"
+            : "OK / trigger: fire. Back tap: doors. Back hold: menu.";
+        draw_menu("Doom", sub, items, n, sel);
+
+        int key, value;
+        if (!raw_event(80, &key, &value)) continue;
+        if (key == PAD_DIAL_A) key = TG_UI_UP;           /* the dial scrolls the list */
+        else if (key == PAD_DIAL_B) key = TG_UI_DOWN;
+        else if (key == PAD_FIRE) key = TG_UI_OK;        /* the trigger confirms */
+        if (key == TG_UI_BACK) {
+            if (value == 1) g_back_in_menu = 0;
+            else if (value == 0 && g_back_in_menu) g_back_in_menu = 0;   /* letting go of the hold that opened this */
+            else if (value == 0) return pause_menu ? 1 : 0;
+            continue;
+        }
+        if (key == TG_UI_EXIT) return 0;
+        if (value != 1 && value != 2) continue;
+        if (value == 2 && (key == TG_UI_OK || key == TG_UI_BACK)) continue;
+        if (key == TG_UI_UP) { sel = (sel + n - 1) % n; continue; }
+        if (key == TG_UI_DOWN) { sel = (sel + 1) % n; continue; }
+
+        int dir = key == TG_UI_RIGHT ? 1 : key == TG_UI_LEFT ? -1 : 0;
+        int ok = key == TG_UI_OK && value == 1;
+        if (pause_menu) {
+            if (sel == 0 && ok) return 1;
+            if (sel == 1 && ok) { recenter(); continue; }
+            if (sel == 2 && dir) { set_look(g_look + dir); save_cfg(); }
+            if (sel == 3 && dir) {
+                g_sens += dir;
+                if (g_sens < 1) g_sens = 1;
+                if (g_sens > 10) g_sens = 10;
+                look_compose();
+                save_cfg();
+            }
+            if (sel == 4 && ok) return 0;
+        } else {
+            if (sel == 0 && ok) {
+                if (!have_iwad) {
+                    tg_ui_message(g_ui, "No IWAD", "The shareware WAD is missing. Or upload an IWAD in the app.");
+                    tg_ui_present(g_ui);
+                    answer_snap();
+                    for (;;) {
+                        int k, v;
+                        if (raw_event(200, &k, &v)) break;
+                    }
+                    continue;
+                }
+                return 1;
+            }
+            if (sel == 1 && dir) {
+                g_episode += dir;
+                if (g_episode < 1) g_episode = 4;
+                if (g_episode > 4) g_episode = 1;
+                save_cfg();
+            }
+            if (sel == 2 && dir) {
+                g_skill += dir;
+                if (g_skill < 1) g_skill = 5;
+                if (g_skill > 5) g_skill = 1;
+                save_cfg();
+            }
+            if (sel == 3 && dir) { set_look(g_look + dir); save_cfg(); }
+            if (sel == 4 && dir) {
+                g_sens += dir;
+                if (g_sens < 1) g_sens = 1;
+                if (g_sens > 10) g_sens = 10;
+                save_cfg();
+            }
+            if (sel == 5 && ok) return 0;
+        }
+    }
+}
+
+static void blit_frame(void) {
+    uint32_t *px = tg_ui_pixels(g_ui);
+    memset(px, 0, (size_t)TG_UI_W * TG_UI_H * 4);
+    if (!DG_ScreenBuffer) return;
+    for (int y = 0; y < DOOMGENERIC_RESY; y++) {
+        uint32_t *row = px + (size_t)(VIEW_Y + y * SCALE) * TG_UI_W + VIEW_X;
+        const pixel_t *src = DG_ScreenBuffer + (size_t)y * DOOMGENERIC_RESX;
+        for (int x = 0; x < DOOMGENERIC_RESX; x++) {
+            uint32_t p = src[x] | 0xFF000000u;
+            uint32_t *d = row + x * SCALE;
+            for (int k = 0; k < SCALE; k++) d[k] = p;
+        }
+        for (int k = 1; k < SCALE; k++)
+            memcpy(row + (size_t)k * TG_UI_W, row, (size_t)VIEW_W * 4);
+    }
+}
+
+void DG_Init(void) {}
+
+void DG_DrawFrame(void) {
+    if (!g_ui) return;
+    blit_frame();
+    tg_ui_present(g_ui);
+    answer_snap();
+}
+
+void DG_SleepMs(uint32_t ms) { usleep(ms * 1000); }
+
+uint32_t DG_GetTicksMs(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (uint32_t)(t.tv_sec * 1000u + t.tv_nsec / 1000000u);
+}
+
+int DG_GetKey(int *pressed, unsigned char *key) {
+    static int batch;
+    if (!batch) {
+        batch = 1;
+        if (look_hub()) hub_poll();
+        /* drain the pointer so look_compose / the trigger see the latest events */
+        if (g_pad_fd[PAD_TOUCH] >= 0) pad_read(PAD_TOUCH);
+        look_compose();
+        poll_game_keys();
+    }
+    if (g_qh == g_qt) {
+        batch = 0;
+        return 0;
+    }
+    *pressed = g_q_down[g_qh];
+    *key = g_q_key[g_qh];
+    g_qh = (g_qh + 1) % 64;
+    return 1;
+}
+
+void DG_SetWindowTitle(const char *title) { (void)title; }
+
+int main(void) {
+    char iwad[512];
+    int have;
+    g_ui = tg_ui_open("doom");
+    if (!g_ui) {
+        tgc_log('E', "doom", "no screen");
+        return 1;
+    }
+    load_cfg();
+    stick_open();
+    have = find_iwad(iwad, sizeof iwad);
+    tgc_log('I', "doom", "iwad %s (%s)", iwad, have ? "ok" : "missing");
+    set_look(g_look);
+    if (!run_menu(0, have)) {
+        hub_close();
+        tg_ui_close(g_ui);
+        return 0;
+    }
+    save_cfg();
+    set_look(g_look);
+    if (look_hub() && g_hub < 0) hub_open();
+    {
+        const char *data = getenv("TG_DATA_DIR");
+        if (!data || !*data) data = "/data/vendor/tinkerglass/data/maxde_doom";
+        tgc_mkdirs(data, 0771);
+        if (chdir(data) != 0) tgc_log('W', "doom", "chdir %s: %s", data, strerror(errno));
+    }
+    /* myargv keeps this array for the whole run, so it stays for the process. */
+    {
+        static char skill[8], episode[8];
+        static char *argv[12];
+        const char *pack = wad_pack(iwad);
+        int argc = 9;
+        snprintf(skill, sizeof skill, "%d", g_skill);
+        snprintf(episode, sizeof episode, "%d", g_episode);
+        argv[0] = "maxde_doom";
+        argv[1] = "-iwad";
+        argv[2] = iwad;
+        argv[3] = "-skill";
+        argv[4] = skill;
+        argv[5] = "-warp";
+        argv[6] = episode;
+        argv[7] = "1";
+        argv[8] = "-nosound";
+        if (pack) {
+            argv[9] = "-pack";
+            argv[10] = (char *)pack;
+            argv[11] = NULL;
+            argc = 11;
+        } else {
+            argv[9] = NULL;
+        }
+        tgc_log('I', "doom", "start skill %s episode %s look %s pack %s", skill, episode,
+                LOOK_NAME[g_look], pack ? pack : "auto");
+        doomgeneric_Create(argc, argv);
+        /* the dial has no Doom defaults; bind after Create (M_LoadDefaults runs there) */
+        key_prevweapon = DOOM_PREV_WEAPON;
+        key_nextweapon = DOOM_NEXT_WEAPON;
+    }
+    while (!g_quit) {
+        if (g_pause) {
+            g_pause = 0;
+            if (!run_menu(1, 1)) g_quit = 1;
+        }
+        if (!g_quit) doomgeneric_Tick();
+    }
+    hub_close();
+    tg_ui_close(g_ui);
+    return 0;
+}

@@ -1,0 +1,279 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+/* picture.c on the host, and built for aarch64 its NEON paths: both must give the checksums in main(). */
+#include "../view/picture.c"
+#include <stdio.h>
+#include <stdlib.h>
+#include <time.h>
+#define CALM_SUM 0x6b3cec33u
+
+static int fails;
+#define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL %s: ", #c); printf(__VA_ARGS__); puts(""); } } while (0)
+
+static field_t f;
+static scaler_t s;
+static uint32_t argb[FIELD_H * FIELD_W];
+#define STRIDE 2048
+static int width, height;               /* the picture's: PIC_W x PIC_H, PIC_WIDE x PIC_H, PIC_2X_W x PIC_2X_H */
+static uint8_t out[STRIDE * PIC_H * 3 / 2];
+#define Y(row, x)  out[(row) * STRIDE + (x)]
+#define UV(row, x) out[(height + (row)) * STRIDE + (x)]
+
+static void scale(void) {
+    picture_begin(&s, &f);
+    picture_across(&s, &f, 0, f.h);
+    picture_down(&s, &f, out, out + STRIDE * height, STRIDE, 0, height);
+}
+static void fill(uint32_t c) { for (int i = 0; i < FIELD_H * FIELD_W; i++) argb[i] = c; }
+
+/* A field of one grey; lines [from, to) are torn: white, and the decoder says noise */
+static void torn_field(calm_t *m, int lower, int grey, int from, int to, int noise) {
+    f.h = 240; f.lower = lower;
+    memset(f.c, 128, sizeof f.c);
+    memset(f.noise, 0, sizeof f.noise);
+    for (int l = 0; l < 240; l++) memset(f.y[l], l >= from && l < to ? 235 : grey, FIELD_W);
+    for (int l = from; l < to; l++) f.noise[l] = (uint8_t)noise;
+    for (int l = 0; l < 240; l += 8) field_calm(m, &f, l, l + 8);
+}
+static int white(void) { int n = 0; for (int l = 0; l < 240; l++) n += f.y[l][300] > 200; return n; }
+
+static void bursts(void) {
+    static calm_t m;
+    torn_field(&m, 0, 60, 100, 106, 9);
+    CHECK(white() == 6, "the first field has nothing to hold: %d", white());
+    for (int i = 0; i < 4; i++) torn_field(&m, i & 1, 60, 0, 0, 0);
+    torn_field(&m, 0, 120, 100, 106, 9);
+    CHECK(white() == 0, "a burst is hidden: %d", white());
+    CHECK(f.y[103][300] == 60 && f.y[106][300] == 60, "by the line of a frame ago, and the line after it: %d %d", f.y[103][300], f.y[106][300]);
+    CHECK(f.y[99][300] == 120 && f.y[107][300] == 120, "the lines around it are today's: %d %d", f.y[99][300], f.y[107][300]);
+    torn_field(&m, 0, 120, 100, 106, 9);
+    CHECK(white() == 0, "a second time: %d", white());
+    torn_field(&m, 0, 120, 100, 106, 9);
+    CHECK(white() == 6, "not a third time, nothing is held for long: %d", white());
+    for (int i = 0; i < 4; i++) torn_field(&m, i & 1, 120, 0, 0, 0);
+    torn_field(&m, 0, 120, 100, 106, BURST_BEGIN - 1);
+    CHECK(white() == 6, "a bright spot stays: %d", white());
+    /* a weak transmitter: noise everywhere. Once it is, nothing is held */
+    for (int i = 0; i < 8; i++) torn_field(&m, i & 1, 120, 0, 0, 0);
+    torn_field(&m, 0, 120, 0, 240, 9);
+    CHECK(white() >= 240 - BURST_LINES * 5 / 4, "the snow comes through at once: %d", white());
+    torn_field(&m, 1, 120, 0, 240, 9);
+    CHECK(white() == 240, "and then all of it: %d", white());
+}
+
+/* Every pixel across by the rule itself: cubic filter (not Native 2x), lines two at a time and one alone */
+static void across_by_rule(void) {
+    int bad = 0;
+    for (int l0 = 0; l0 < f.h; l0 += 3) {
+        picture_across(&s, &f, l0, l0 + 2 < f.h ? l0 + 2 : f.h);
+        picture_across(&s, &f, l0 + 2 < f.h ? l0 + 2 : f.h, l0 + 3 < f.h ? l0 + 3 : f.h);
+        for (int l = l0; l < l0 + 3 && l < f.h; l++) for (int p = 0; p < 3; p++) for (int x = 0, out_w = p ? width / 2 : width, in = p ? FIELD_W / 2 : FIELD_W; x < out_w; x++) {
+            const uint8_t *src = p ? f.c[p - 1][l] : f.y[l], *got = p ? s.across_c[p - 1][l % RING] : s.across[l % RING];
+            const double at = (x + 0.5) * in / out_w - 0.5;
+            const int x0 = (int)floor(at);
+            const taps_t t = cubic(at - x0);
+            int v[4];
+            for (int j = 0; j < 4; j++) { const int k = x0 - 1 + j; v[j] = src[k < 0 ? 0 : k >= in ? in - 1 : k]; }
+            bad += got[x] != tap4(v[0], v[1], v[2], v[3], t.w);
+        }
+    }
+    CHECK(!bad, "%d wide: %d pixels not by the rule", width, bad);
+}
+
+/* want: the checksum of the pictures below. In 4:3 it is that of the scaler before it had a second width; a change of the filter or of the
+ * text's rule on purpose changes both */
+static void pictures(int w, int h_out, uint32_t want_sum) {
+    uint32_t sum = 2166136261u;
+    width = w;
+    height = h_out;
+    picture_init(w, h_out);
+    memset(&s, 0, sizeof s);
+
+    static const struct { uint32_t c; int y, u, v; } flat[] = {
+        { 0xff000000, 16, 128, 128 }, { 0xffffffff, 235, 128, 128 }, { 0xffff0000, 63, 102, 240 },
+        { 0xff00ff00, 172, 42, 26 }, { 0xff0000ff, 32, 240, 118 } };
+    for (unsigned i = 0; i < sizeof flat / sizeof *flat; i++) {
+        fill(flat[i].c); f.h = 240; field_lines_from_argb(&f, argb, 0, 240); f.lower = i & 1; scale();
+        int ok = 1;
+        for (int r = 0; r < height; r++) for (int x = 0; x < width; x++) ok &= abs(Y(r, x) - flat[i].y) <= 1;
+        for (int r = 0; r < height / 2; r++) for (int x = 0; x < width; x += 2)
+            ok &= abs(UV(r, x) - flat[i].u) <= 1 && abs(UV(r, x + 1) - flat[i].v) <= 1;
+        CHECK(ok, "flat %08x: got %d %d %d", flat[i].c, Y(500, 700), UV(250, 700), UV(250, 701));
+    }
+
+    /* A field that grows: the same picture as from the whole one, although the lines to come hold rubbish, and no row waits
+     * for a line more than its filter needs */
+    for (int v = 0; v < 8; v++) {
+        static field_t all;
+        static scaler_t g;
+        static uint8_t want[STRIDE * PIC_H * 3 / 2], got[sizeof want];
+        all.h = v & 1 ? 288 : 240; all.lower = v >> 1 & 1;
+        for (int l = 0; l < all.h; l++) for (int x = 0; x < FIELD_W; x++) {
+            all.y[l][x] = (x / 9 + l / 5) % 4 == 0 ? (x / 3 % 3 ? 235 : 20) : (uint8_t)(rand() % 200 + 20);
+            all.c[0][l][x / 2] = (uint8_t)rand(); all.c[1][l][x / 2] = (uint8_t)rand();
+        }
+        memset(&g, 0, sizeof g);
+        picture_begin(&g, &all);
+        g.osd = v >> 2 & 1;
+        picture_across(&g, &all, 0, all.h);
+        picture_down(&g, &all, want, want + STRIDE * height, STRIDE, 0, height);
+        f = all;
+        memset(f.y, 0x77, sizeof f.y); memset(f.c, 0x77, sizeof f.c);
+        memset(&g, 0x77, sizeof g);
+        memset(&g.white, 0, sizeof g.white); g.h = 0;
+        picture_begin(&g, &f);
+        g.osd = v >> 2 & 1;
+        int rows = 0, waits = 0;
+        for (int l = 0, e; l < f.h; l = e) {
+            e = l + 1 + rand() % 6;
+            if (e > f.h) e = f.h;
+            memcpy(f.y[l], all.y[l], (size_t)(e - l) * FIELD_W);
+            for (int p = 0; p < 2; p++) memcpy(f.c[p][l], all.c[p][l], (size_t)(e - l) * FIELD_W / 2);
+            picture_across(&g, &f, l, e);
+            const int r = picture_ready(&g, &f, rows, e);
+            if (r > rows) picture_down(&g, &f, got, got + STRIDE * height, STRIDE, rows, r);
+            rows = r;
+            if (e < f.h && e - rows * f.h / height > 3) waits++;
+        }
+        CHECK(rows == height && !waits, "%d lines, lower %d: %d rows, %d times more than 3 lines behind", f.h, f.lower, rows, waits);
+        int bad = 0;
+        for (int r = 0; r < height * 3 / 2; r++) bad += memcmp(want + r * STRIDE, got + r * STRIDE, width) != 0;
+        CHECK(!bad, "%d lines, lower %d, text %d: %d rows differ", f.h, f.lower, g.osd, bad);
+    }
+
+    /* A slope seen by both fields of one frame must land on the same rows: no bobbing */
+    for (int h = 240; h <= 288; h += 48) {
+        int at[2][PIC_H];
+        for (int lower = 0; lower < 2; lower++) {
+            f.h = h; f.lower = lower;
+            for (int l = 0; l < h; l++) memset(f.y[l], 16 + (2 * l + lower) * 200 / (2 * h), FIELD_W);
+            memset(f.c, 128, sizeof f.c);
+            scale();
+            for (int r = 0; r < height; r++) at[lower][r] = Y(r, 720);
+        }
+        int worst = 0;
+        for (int r = 12; r < height - 12; r++) { int d = abs(at[0][r] - at[1][r]); if (d > worst) worst = d; }
+        CHECK(worst <= 1, "h=%d: the fields differ by %d", h, worst);
+    }
+
+    /* Noise: edges stay inside the picture, and a checksum to compare C with NEON */
+    unsigned seed = 1;
+    for (int i = 0; i < FIELD_H * FIELD_W; i++) { seed = seed * 1103515245u + 12345u; argb[i] = seed ^ (seed >> 13); }
+    for (int h = 240; h <= 288; h += 48) for (int lower = 0; lower < 2; lower++) for (int text = 0; text < 2; text++) {
+        memset(out, 7, sizeof out);
+        f.h = h; field_lines_from_argb(&f, argb, 0, h); f.lower = lower;
+        for (int l = 10; l < h; l += 20) for (int x = 40; x < 600; x += 50) for (int k = 0; k < 6; k++) {       /* the OSD's text: white, black edges */
+            memset(&f.y[l + k][x], 16, 9); memset(&f.y[l + k][x + 2], 235, 5);
+        }
+        picture_begin(&s, &f);
+        s.osd = text ? OSD_SURE : -OSD_SURE;
+        if (width != PIC_2X_W) across_by_rule();
+        picture_across(&s, &f, 0, h);
+        picture_down(&s, &f, out, out + STRIDE * height, STRIDE, 0, height);
+        int ok = 1;
+        for (int r = 0; r < height * 3 / 2; r++) for (int x = width; x < STRIDE; x++) ok &= out[r * STRIDE + x] == 7;
+        CHECK(ok, "wrote outside the picture");
+        for (int r = 0; r < height * 3 / 2; r++) for (int x = 0; x < width; x++) sum = (sum ^ out[r * STRIDE + x]) * 16777619u;
+    }
+    CHECK(sum == want_sum, "%dx%d: checksum %08x, not %08x", width, height, sum, want_sum);
+
+    struct timespec a, b;
+    clock_gettime(CLOCK_MONOTONIC, &a);
+    for (int i = 0; i < 50; i++) { f.h = 240; field_lines_from_argb(&f, argb, 0, 240); scale(); }
+    clock_gettime(CLOCK_MONOTONIC, &b);
+    fprintf(stderr, "%dx%d: %.2f ms per field\n", width, height, ((b.tv_sec - a.tv_sec) * 1e3 + (b.tv_nsec - a.tv_nsec) / 1e6) / 50);
+}
+
+/* ---- grain and sparks ---- */
+static uint32_t rs = 12345u;
+static int rnd(void) { rs = rs * 1103515245u + 12345u; return (int)(rs >> 16 & 0x7fff); }
+static double gauss(void) { double a = (rnd() + 1) / 32769.0, b = rnd() / 32768.0; return sqrt(-2 * log(a)) * cos(6.283185307 * b); }
+static int clampi(int v) { return v < 0 ? 0 : v > 255 ? 255 : v; }
+/* a field of a picture (pic(l, x)) with noise of sd codes, the decoder's tip noise saying so */
+static void noisy_field(int lower, double sd, int (*pic)(int, int, int), int t) {
+    f.h = 240; f.lower = lower;
+    memset(f.noise, 0, sizeof f.noise); memset(f.click, 0, sizeof f.click);
+    for (int l = 0; l < 240; l++) { f.tip[l] = (uint8_t)(sd / 1.9 * 4 > 255 ? 255 : sd / 1.9 * 4);   /* the tip's noise is the picture's / 1.9 */
+        for (int x = 0; x < FIELD_W; x++) f.y[l][x] = (uint8_t)clampi(pic(l, x, t) + (int)lrint(sd * gauss()));
+        for (int x = 0; x < FIELD_W / 2; x++) f.c[0][l][x] = f.c[1][l][x] = (uint8_t)clampi(128 + (int)lrint(sd * gauss())); }
+}
+static void calm_all(calm_t *m) { for (int l = 0; l < 240; l += 8) field_calm(m, &f, l, l + 8); }
+static int flat_pic(int l, int x, int t) { (void)l; (void)x; (void)t; return 120; }
+/* a 20-code step moving 4 pixels a field to the right */
+static int step_pic(int l, int x, int t) { (void)l; return x < 200 + 4 * t ? 140 : 120; }
+static double rms_vs(int (*pic)(int, int, int), int t) { double e = 0; long n = 0; for (int l = 20; l < 220; l++) for (int x = 40; x < 600; x++) { const double d = f.y[l][x] - pic(l, x, t); e += d * d; n++; } return sqrt(e / n); }
+
+static void grain(void) {
+    /* checksum of the mixing over noisy fields at three noise levels: the same on the host and with NEON */
+    { static calm_t m; uint32_t sum = 2166136261u; rs = 7;
+      for (int i = 0; i < 24; i++) { noisy_field(i & 1, i < 8 ? 2 : i < 16 ? 9 : 30, step_pic, i); calm_all(&m);
+          for (int l = 0; l < 240; l++) for (int x = 0; x < FIELD_W; x++) sum = (sum ^ f.y[l][x]) * 16777619u;
+          for (int l = 0; l < 240; l++) for (int x = 0; x < FIELD_W / 2; x++) sum = (sum ^ f.c[0][l][x] ^ (uint32_t)f.c[1][l][x] << 8) * 16777619u; }
+      CHECK(sum == CALM_SUM, "mixing checksum %08x, not %08x", sum, CALM_SUM); }
+    /* a still picture: less grain, clean or noisy (the reach follows the noise) */
+    for (int k = 0; k < 2; k++) { static calm_t m; const double sd = k ? 25 : 4; memset(&m, 0, sizeof m); rs = 11;
+        for (int i = 0; i < 12; i++) { noisy_field(i & 1, sd, flat_pic, i); calm_all(&m); }
+        const double r = rms_vs(flat_pic, 0);
+        CHECK(r < sd * (k ? 0.92 : 0.65), "still, noise %.0f: %.2f left", sd, r); }
+    /* a moving 20-code step at a weak signal (noise 25): what is left of the last frame behind it is small against the
+     * noise (offline: recv/NOTES.md) */
+    { static calm_t m; rs = 13; double behind = 0; int nb = 0;
+      for (int i = 0; i < 16; i++) { noisy_field(i & 1, 25, step_pic, i); calm_all(&m);
+          if (i >= 8) for (int l = 20; l < 220; l++) for (int x = 200 + 4 * i - 2 * 4; x < 200 + 4 * i; x++) { behind += 140 - f.y[l][x]; nb++; } }
+      behind /= nb;
+      CHECK(behind < 2, "a 20-code step leaves %.1f codes of the last frame behind it", behind); }
+}
+
+/* a field with one dark dot (a click) at (l, x), marked or not; mark_only: the mark without the dot */
+static void dot_field(calm_t *m, int lower, int grey, int l0, int x0, int dot, int mark) {
+    f.h = 240; f.lower = lower;
+    memset(f.noise, 0, sizeof f.noise); memset(f.tip, 0, sizeof f.tip); memset(f.click, 0, sizeof f.click);
+    memset(f.y, grey, sizeof f.y); memset(f.c, 128, sizeof f.c);
+    if (dot) for (int x = x0; x < x0 + 3; x++) f.y[l0][x] = 20;
+    if (mark) for (int x = x0 - 2; x < x0 + 5; x++) f.click[l0][x >> 3] |= (uint8_t)(1u << (x & 7));
+    calm_all(m);
+}
+static void sparks(void) {
+    static calm_t m;
+    for (int i = 0; i < 4; i++) dot_field(&m, i & 1, 200, 0, 0, 0, 0);
+    dot_field(&m, 0, 200, 100, 300, 1, 1);
+    CHECK(f.y[100][301] > 150, "a marked click is mended: %d", f.y[100][301]);
+    dot_field(&m, 1, 200, 100, 300, 1, 0);
+    CHECK(f.y[100][301] < 100, "a dot without a mark stays: %d", f.y[100][301]);
+    /* a dark stroke the decoder marks in every field (a far-deviating VTX's text) is picture: kept from the second on */
+    dot_field(&m, 0, 200, 120, 400, 1, 1);
+    dot_field(&m, 1, 200, 0, 0, 0, 0);
+    dot_field(&m, 0, 200, 120, 400, 1, 1);
+    CHECK(f.y[120][401] < 100, "a mark at the same place as in the last field of this parity: not mended: %d", f.y[120][401]);
+    /* nothing mended is carried on: after strong -> marks everywhere -> strong, a thin white line is back at once */
+    static calm_t w;
+    for (int i = 0; i < 6; i++) { dot_field(&w, i & 1, 60, 0, 0, 0, 0); for (int x = 100; x < 110; x++) f.y[50][x] = 235; }
+    for (int i = 0; i < 6; i++) { f.h = 240; f.lower = i & 1; memset(f.noise, 0, sizeof f.noise); memset(f.tip, 0, sizeof f.tip);
+        memset(f.click, 0xff, sizeof f.click); memset(f.y, 60, sizeof f.y); memset(f.c, 128, sizeof f.c);
+        for (int x = 100; x < 110; x++) f.y[50][x] = 235;
+        calm_all(&w);
+        CHECK(f.y[50][105] > 200, "a line marked from end to end is left alone, field %d: %d", i, f.y[50][105]); }
+}
+
+int main(void) {
+    pictures(PIC_W, PIC_H, 0xfab9dd1du);
+    pictures(PIC_WIDE, PIC_H, 0xdc6c90a7u);
+    pictures(PIC_2X_W, PIC_2X_H, 0x17661987u);
+
+    /* Field order */
+    parity_t p = { 0 };
+    int bad = 0;
+    for (int i = 0; i < 200; i++) {
+        int got = parity_next(&p, i % 37 == 30 ? 0.5f : (i & 1) ? 0.21f : 0.71f);
+        if (i > 20) bad += got != (i & 1);
+    }
+    CHECK(!bad, "interlaced: %d wrong", bad);
+    for (int i = 0; i < 60; i++) { int got = parity_next(&p, 0.21f); if (i > 40) bad += got != 1; }
+    CHECK(!bad, "progressive: %d wrong", bad);
+
+    bursts();
+    grain();
+    sparks();
+
+    puts(fails ? "FAIL" : "ok");
+    return fails != 0;
+}

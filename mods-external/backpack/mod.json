@@ -1,0 +1,148 @@
+{
+  "schema": 3,
+  "sdk": "^1.0.0",
+  "id": "backpack",
+  "name": "ELRS Backpack",
+  "version": "0.2.0",
+  "summary": "Head tracking to the radio, and the radio's VTx channel, DVR switch and OSD messages, over the goggles' own Wi-Fi.",
+  "description": "The goggles and an ExpressLRS radio talk over the goggles' own Wi-Fi, with nothing to plug in: set the radio's bind phrase once in the tinkerglass web app. Head tracking: while the radio's HT switch is on (ExpressLRS Lua > Backpack > HT Enable), the goggles send the head's movement to the radio, which hands it to EdgeTX's trainer inputs or to AUX channels, as ExpressLRS's own head trackers do; turning the switch on recenters. With the Analog FPV mod also: VTX Administrator's Send VTx changes the analog channel, the radio's DVR switch records, and ExpressLRS OSD messages (a race timer's, say) show over the analog picture. While it is on, the goggles' Wi-Fi and the Network mod must be off.",
+  "authors": [
+    {
+      "name": "FLORIANSV35",
+      "github": "https://github.com/FLORIANSV35"
+    },
+    {
+      "name": "LeoArs06",
+      "github": "https://github.com/LeoArs06"
+    }
+  ],
+  "license": "AGPL-3.0-or-later",
+  "links": {
+    "source": "https://github.com/FLORIANSV35/tinkerglass-mod-backpack",
+    "issues": "https://github.com/FLORIANSV35/tinkerglass-mod-backpack/issues"
+  },
+  "platforms": {
+    "zv902": "1.0.1600"
+  },
+  "requires": {},
+  "default": false,
+  "maturity": "alpha",
+  "capabilities": [
+    "takes the goggles' Wi-Fi: loads a copy of DJI's driver with its logging turned off (its log level, and the two calls that log every frame sent, made no-ops; only if the file matches what is expected), holds channel 1 as a hidden access point nobody can join, and reads the received frames from the Wi-Fi chip's memory with the driver's factory command; nothing on the goggles' system is changed",
+    "sends the head's movement (from the goggles' motion sensor, through core.hub) to the radio's backpack 50 times a second, only while the radio's HT switch is on",
+    "with the Analog FPV mod: tunes its channel and starts or stops its recording when the radio says so, and draws the radio's OSD messages over the analog picture"
+  ],
+  "build": {
+    "bins": {
+      "backpack": {
+        "src": [
+          "src/*.c"
+        ],
+        "libs": [
+          "m"
+        ]
+      }
+    }
+  },
+  "menu": [
+    {
+      "label": "ELRS Backpack",
+      "subtitle": "Head tracking to the radio",
+      "run": "backpack",
+      "args": [
+        "toggle"
+      ],
+      "priority": 210,
+      "kind": "toggle",
+      "state": "backpack/backpack.state"
+    },
+    {
+      "label": "Recenter head tracking",
+      "subtitle": "Straight ahead is where you look now",
+      "run": "backpack",
+      "args": [
+        "recenter"
+      ],
+      "priority": 211,
+      "kind": "action",
+      "page_label": "Recenter"
+    }
+  ],
+  "config": {
+    "head_tracking": {
+      "type": "bool",
+      "label": "Head tracking",
+      "default": true,
+      "live": true,
+      "help": "Sends the head's movement while the radio's HT switch is on (ExpressLRS Lua > Backpack > HT Enable). Switching it on recenters. Scale and reverse on the radio (trainer TR1 to TR3)."
+    },
+    "analog": {
+      "type": "enum",
+      "label": "Analog FPV from radio",
+      "default": "All",
+      "options": [
+        "All",
+        "Off",
+        "Custom"
+      ],
+      "live": true,
+      "help": "With the Analog FPV mod: the radio sets the VTx channel, starts REC and shows OSD messages. Custom: choose each."
+    },
+    "channel": {
+      "type": "bool",
+      "label": "VTx channel",
+      "default": true,
+      "live": true,
+      "when": {
+        "analog": "Custom"
+      },
+      "help": "Send VTx on the radio changes the analog channel."
+    },
+    "record": {
+      "type": "bool",
+      "label": "REC",
+      "default": true,
+      "live": true,
+      "when": {
+        "analog": "Custom"
+      },
+      "help": "The radio's DVR switch starts and stops the recording."
+    },
+    "osd": {
+      "type": "bool",
+      "label": "OSD messages",
+      "default": true,
+      "live": true,
+      "when": {
+        "analog": "Custom"
+      },
+      "help": "ExpressLRS OSD messages (a race timer's, say) over the analog picture."
+    },
+    "bind_phrase": {
+      "type": "string",
+      "label": "Bind phrase",
+      "default": "",
+      "secret": true,
+      "live": true,
+      "help": "The radio's ExpressLRS bind phrase, the one set in ExpressLRS Configurator."
+    }
+  },
+  "page": {
+    "status": true,
+    "hint": "First time: set the bind phrase in the web app"
+  },
+  "home": {
+    "order": 26,
+    "glyph": "signal",
+    "idle": "Off",
+    "hint": "Set the bind phrase in the web app",
+    "card": true,
+    "footer": "Backpack",
+    "logs": [
+      {
+        "label": "Backpack",
+        "file": "backpack.log"
+      }
+    ]
+  }
+}

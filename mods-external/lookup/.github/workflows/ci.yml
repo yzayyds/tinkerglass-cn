@@ -1,0 +1,71 @@
+name: Build and release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Host unit tests (normal + ASan/UBSan + zero-libm)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and run host C tests (without -lm for device modules)
+        run: |
+          cat > /tmp/nolibm_check.c <<'EOF'
+          #include "lookup_imu.h"
+          #include "lookup_patch.h"
+          int main(void) {
+            lookup_imu_state imu;
+            lookup_imu_init(&imu);
+            lookup_cfg cfg = {1, 15, 2000, 1, 1, 0, 1};
+            lookup_imu_sample(&imu, &cfg, 0, 1.0f, 0.0f, 0.0f, 0.0f, 1000000ULL);
+            lookup_visual vis = lookup_imu_tick_visual(&imu, &cfg, 0, 1050000ULL);
+            float c = 0.0f, s = 0.0f;
+            lookup_fast_cos_sin_deg(15.0f, &c, &s);
+            lookup_patch_state ps;
+            lookup_patch_init(&ps);
+            lookup_patch_stamp(&ps, &vis, (uint32_t *)0, 0, 0, 0);
+            lookup_patch_restore(&ps);
+            lookup_backoff bo;
+            lookup_backoff_init(&bo);
+            return (c > 0.0f || s > 0.0f) ? 0 : 0;
+          }
+          EOF
+          cc -O2 -Wall -Wextra -Werror -std=gnu11 -I. \
+            -o /tmp/nolibm_check /tmp/nolibm_check.c lookup_imu.c lookup_patch.c
+          /tmp/nolibm_check
+          cc -O2 -Wall -Wextra -Werror -std=gnu11 -o /tmp/lookup_ctl lookup_ctl.c
+          cc -O2 -Wall -Wextra -Werror -std=gnu11 \
+            -o /tmp/lookup_driver \
+            test/lookup_driver.c lookup_imu.c lookup_patch.c -lm
+          /tmp/lookup_driver
+      - name: Compile and run host C tests under ASan + UBSan (TG_ASAN=1)
+        env:
+          TG_ASAN: "1"
+        run: |
+          cc -fsanitize=address,undefined -fno-sanitize-recover=all \
+            -O2 -Wall -Wextra -Werror -std=gnu11 \
+            -o /tmp/lookup_driver_asan \
+            test/lookup_driver.c lookup_imu.c lookup_patch.c -lm
+          /tmp/lookup_driver_asan
+
+  build:
+    needs: [test]
+    if: github.ref_type != 'tag'
+    uses: tinkerglass-org/tinkerglass/.github/workflows/mod-build.yaml@57ef715e70c4164219f8d8586d0cfdfe9a431e14
+
+  release:
+    needs: [test]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    uses: tinkerglass-org/tinkerglass/.github/workflows/mod-release.yml@57ef715e70c4164219f8d8586d0cfdfe9a431e14

@@ -1,0 +1,114 @@
+{
+  "schema": 3,
+  "sdk": "^1.1.0",
+  "id": "overlap",
+  "name": "OverLap",
+  "version": "0.4.1",
+  "summary": "Lap times from the OverLap iPhone app (camera, FPVGate or RotorHazard) over the live video.",
+  "description": "Shows the lap times of the OverLap iPhone app over the live FPV feed: the last lap, the gap to your best, new bests in mint, the Land call, and the race's result once it is saved (best lap against your PB, total, average, best 3, spread, a bar per lap).\n\nHow it works: the OverLap app on your iPhone is the lap timer. It times the laps itself, with the phone's camera at the gate, or takes them from an FPVGate or RotorHazard timer it is connected to. The app then sends each update to the goggles over Wi-Fi, and this mod draws the card on the overlay plane, under DJI's own OSD.\n\nThe mod does not time anything and does not talk to FPVGate or RotorHazard: it only shows what the iPhone app sends. So you need the OverLap app (free on the App Store), with its race screen open, on the same Wi-Fi as the goggles (the Network mod's hotspot, or a network the goggles joined). If you use FPVGate or RotorHazard, connect it to the app (Settings › At the field), not to the goggles.\n\nTurn Network on, then OverLap, and open the race screen in the app.",
+  "images": [
+    "docs/images/lap-best.jpg",
+    "docs/images/race-done.jpg",
+    "docs/images/lap-slower.jpg"
+  ],
+  "authors": [
+    {
+      "name": "OverLap",
+      "website": "https://overlapfpv.com"
+    }
+  ],
+  "license": "AGPL-3.0-or-later",
+  "links": {
+    "source": "https://github.com/juliensnz/tinkerglass-mod-overlap",
+    "homepage": "https://overlapfpv.com",
+    "companions": [
+      {
+        "label": "OverLap (iPhone app)",
+        "url": "https://overlapfpv.com"
+      }
+    ]
+  },
+  "platforms": {
+    "zv902": "1.0.1600"
+  },
+  "requires": {
+    "core.menu": "^1.0.0",
+    "core.display": "^1.0.0",
+    "network": ">=0.3.0 <1.0.0"
+  },
+  "default": false,
+  "maturity": "alpha",
+  "capabilities": [
+    "listens on UDP port 47810 on the goggles' network for the OverLap app",
+    "the overlay plane (GFX1) while a lap card shows: stops DJI's AR service then and restores it after",
+    "a process of its own while switched on",
+    "keeps the card layout the phone sent in its data folder"
+  ],
+  "build": {
+    "bins": {
+      "overlap": {
+        "src": [
+          "src/main.c",
+          "src/pane.c",
+          "src/olp.c",
+          "src/look.c",
+          "src/canvas.c",
+          "src/widget.c",
+          "src/layout.c"
+        ],
+        "libs": [
+          "dl",
+          "m"
+        ]
+      }
+    }
+  },
+  "assets": [
+    "assets/*"
+  ],
+  "menu": [
+    {
+      "label": "OverLap",
+      "subtitle": "Lap times from the OverLap app over the video (turn Network on first)",
+      "run": "overlap",
+      "args": [
+        "toggle"
+      ],
+      "priority": 270,
+      "kind": "toggle",
+      "state": "overlap/overlap.state"
+    }
+  ],
+  "config": {
+    "position": {
+      "type": "enum",
+      "label": "Card position",
+      "default": "top_center",
+      "options": [
+        "top_left",
+        "top_center",
+        "top_right",
+        "middle_left",
+        "middle_right",
+        "bottom_left",
+        "bottom_center",
+        "bottom_right"
+      ],
+      "live": true,
+      "help": "Where the lap card sits. The OverLap app sets it too (Settings › Goggles, with size and lines): the latest change wins."
+    }
+  },
+  "home": {
+    "order": 40,
+    "glyph": "display",
+    "idle": "Off",
+    "hint": "Switch it on, then open OverLap's race screen",
+    "footer": "Laps",
+    "logs": [
+      {
+        "label": "OverLap",
+        "file": "overlap.log"
+      }
+    ]
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "schema": 3,
+  "platforms": {
+    "zv902": "1.0.1600"
+  },
+  "sdk": "^1.0.0",
+  "id": "crashtest",
+  "name": "Crash Test",
+  "version": "1.0.2",
+  "summary": "Crashes or hangs on purpose to test the fallbacks (bench only).",
+  "description": "For validating tinkerglass's safety on hardware. Set the mode, restart the mods and check that the goggles return to the stock menu and the app names this mod.",
+  "license": "AGPL-3.0-or-later",
+  "maturity": "alpha",
+  "default": false,
+  "build": {
+    "preload": {
+      "src": [
+        "crashtest.c"
+      ]
+    }
+  },
+  "config": {
+    "mode": {
+      "type": "enum",
+      "label": "Misbehaviour",
+      "default": "none",
+      "options": [
+        "none",
+        "init",
+        "fail",
+        "later",
+        "hang"
+      ]
+    }
+  },
+  "links": {
+    "source": "https://github.com/tinkerglass-org/tinkerglass-mod-crashtest",
+    "issues": "https://github.com/tinkerglass-org/tinkerglass-mod-crashtest/issues"
+  }
+}

@@ -1,0 +1,25 @@
+# Builds the mod on every push and pull request, and publishes it to the tinkerglass marketplace from a v<version>
+# tag: tinkerglass's reusable workflow builds the archive, attaches it to the GitHub release, signs its provenance and
+# announces it to api.tinkerglass.org. The repository needs the `tinkerglass-mod` topic.
+# Pinned to tinkerglass main (ccec424, 0.5.0, the marketplace merged in #36): the archive records the SDK it was built
+# with, and an app takes it only if its own SDK has the same major and is at least as new.
+name: Build and release
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.ref_type != 'tag'
+    uses: tinkerglass-org/tinkerglass/.github/workflows/mod-build.yaml@ccec4240c4ed8de1e9cacb2e0c345efc7df94d3e
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    uses: tinkerglass-org/tinkerglass/.github/workflows/mod-release.yml@ccec4240c4ed8de1e9cacb2e0c345efc7df94d3e
