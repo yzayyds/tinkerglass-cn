@@ -391,7 +391,8 @@
     if (!preselectLocalized || loading || error) return;
     if (onselect) for (const item of releaseItems) {
       if (item.kind !== "remote" || item.mod.yanked !== undefined) continue;
-      if (pluginGuide(item.mod.id, item.mod.version)?.chinese !== "verified") continue;
+      const itemGuide = pluginGuide(item.mod.id, item.mod.version);
+      if (itemGuide?.chinese !== "verified" || itemGuide.fit === "avoid") continue;
       const key = modSelectionKey(item.mod);
       if (localizedPreselected.has(key)) continue;
       localizedPreselected.add(key);
@@ -402,7 +403,8 @@
     // embedded local builds so the Chinese install page still offers them.
     if (onselectLocal) for (const local of localMods) {
       if (releaseItems.some((item) => item.kind === "remote" && item.mod.id === local.id && item.mod.version === local.manifest?.version)) continue;
-      if (pluginGuide(local.id, local.manifest?.version)?.chinese !== "verified") continue;
+      const localGuide = pluginGuide(local.id, local.manifest?.version);
+      if (localGuide?.chinese !== "verified" || localGuide.fit === "avoid") continue;
       const key = `local:${local.id}`;
       if (localizedPreselected.has(key)) continue;
       localizedPreselected.add(key);
