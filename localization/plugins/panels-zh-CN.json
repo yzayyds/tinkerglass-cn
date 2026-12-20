@@ -11,13 +11,6 @@
       "fit": "适应",
       "Shows on the goggles at once. Also chosen there: More → tinkerglass → Mods → Background.": "立即显示在眼镜上。也可在眼镜上选择：更多 → tinkerglass → 插件 → 背景。"
     },
-    "clock": {
-      "Set to this computer's time": "设为这台电脑的时间",
-      "The NTP server is in this mod's settings. Don't sync while recording or flying.": "NTP 服务器在此插件的设置中。录像或飞行时不要同步。",
-      "The goggles keep whole hours only: this computer's": "眼镜只保留整小时：这台电脑的",
-      "sets": "对应",
-      "Working": "处理中"
-    },
     "dgalants_clock": {
       "Set to this computer's time": "设为这台电脑的时间",
       "The NTP server is in this mod's settings. Don't sync while recording or flying.": "NTP 服务器在此插件的设置中。录像或飞行时不要同步。",

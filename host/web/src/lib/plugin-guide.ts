@@ -7,7 +7,7 @@ export type PluginGuide = { chinese: ChineseState; fit: UserFit; outdated?: bool
 /** Latest version included in the bundled Chinese build. */
 const testedVersions: Record<string, string> = {
   aircraft_list: "1.1.3", analog: "0.7.0", background: "4.6.1", backpack: "0.2.0",
-  bfconfig: "0.2.1", clock: "0.1.0", crashtest: "1.0.2", dgalants_clock: "0.1.1",
+  bfconfig: "0.2.1", crashtest: "1.0.2", dgalants_clock: "0.1.1",
   fwdump: "1.0.3", lookup: "1.0.0", maxde_doom: "0.9.2", network: "0.3.2",
   osd_fonts: "0.4.1", overlap: "0.4.1", pcdisplay: "0.5.3", qol: "0.1.0",
   raw_stream: "0.1.5", realview_wide: "0.6.0", riebart_stereodoom: "0.1.0",
@@ -19,7 +19,6 @@ const guide: Record<string, PluginGuide> = {
   analog: { chinese: "verified", fit: "optional" },
   background: { chinese: "verified", fit: "recommended" },
   bfconfig: { chinese: "verified", fit: "optional" },
-  clock: { chinese: "verified", fit: "optional" },
   dgalants_clock: { chinese: "verified", fit: "optional" },
   crashtest: { chinese: "verified", fit: "avoid" },
   maxde_doom: { chinese: "verified", fit: "optional" },
@@ -70,7 +69,7 @@ export function pluginGuide(id: string, version?: string): PluginGuide | undefin
 
 const chineseNames: Record<string, string> = {
   aircraft_list: "飞机列表", analog: "模拟 FPV", background: "背景", bfconfig: "BF 调参器",
-  clock: "时钟（clock 版）", dgalants_clock: "时钟（dgalants_clock 版）", crashtest: "崩溃测试",
+  dgalants_clock: "时钟", crashtest: "崩溃测试",
   maxde_doom: "Doom", backpack: "ELRS 背包", fwdump: "固件转储", lookup: "抬头提醒",
   network: "网络", osd_fonts: "OSD 字体", overlap: "OverLap", pcdisplay: "PC Display",
   qol: "体验优化", raw_stream: "RAW 码流", realview_wide: "宽屏 Real View",

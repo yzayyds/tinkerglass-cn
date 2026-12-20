@@ -47,16 +47,6 @@
       "通过 core.display 显示弹出界面，打开期间接管五向摇杆和返回键"
     ]
   },
-  "clock": {
-    "name": "时钟",
-    "summary": "用电脑时间或 NTP 设置眼镜时钟。",
-    "description": "通过 DJI 自带的日期服务设置时钟，因此重启后时间仍会保留。网页面板可以把时钟设为电脑时间和 UTC 偏移，也可以通过 NTP 同步；在眼镜上，插件的页面提供“通过 NTP 同步”。仅支持整小时的 UTC 偏移。",
-    "capabilities": [
-      "使用临时配置运行 /system/bin/duss_shell，调用 dji_sys 的 sys_event_set_date，然后恢复原配置并清理调用留下的 flock 文件",
-      "通过 UDP 向 ntp_server 设置发送一次 NTP 查询",
-      "把最近一次结果写入状态文件，供主页和插件页面显示"
-    ]
-  },
   "dgalants_clock": {
     "name": "时钟",
     "summary": "用电脑时间或 NTP 设置眼镜时钟。",

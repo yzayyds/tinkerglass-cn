@@ -60,19 +60,6 @@
     ]
   },
   {
-    "id": "clock",
-    "source": "https://github.com/dmitrii-galantsev/tinkerglass-mod-clock",
-    "tag": "v0.1.0",
-    "name": "Clock",
-    "summary": "Set the goggles' clock to your computer's time or over NTP.",
-    "description": "Sets the clock through DJI's own date service, so the time survives a reboot. The web panel sets it to your computer's time and UTC offset or syncs over NTP; on the goggles, the mod's page has Sync over NTP. Whole-hour UTC offsets only.",
-    "capabilities": [
-      "runs /system/bin/duss_shell with a temporary config to call dji_sys's sys_event_set_date, then restores the previous config and removes the flock files the call left",
-      "sends one NTP query over UDP to the ntp_server setting",
-      "writes its last result to a status file for Home and its page"
-    ]
-  },
-  {
     "id": "dgalants_clock",
     "source": "https://github.com/dmitrii-galantsev/tinkerglass-mod-clock",
     "tag": "v0.1.1",
