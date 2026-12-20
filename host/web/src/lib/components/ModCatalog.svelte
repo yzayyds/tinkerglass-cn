@@ -35,7 +35,7 @@
   import MultiSelect from "./MultiSelect.svelte";
   import Icon from "./Icon.svelte";
   import ChineseGuide from "./ChineseGuide.svelte";
-  import { pluginGuide, type ChineseState, type UserFit } from "#web/plugin-guide.ts";
+  import { chineseLabels, pluginGuide, type ChineseState, type UserFit } from "#web/plugin-guide.ts";
 
   type LocalMod = { id: string; directory: string; manifest?: Manifest };
   let {
@@ -543,8 +543,8 @@
     中文状态
     <select bind:value={chineseFilter}>
       <option value="all">全部</option>
-      <option value="verified">中文 · 已实测</option>
-      <option value="pending">中文 · 待验证</option>
+      <option value="verified">{chineseLabels.verified}</option>
+      <option value="pending">{chineseLabels.pending}</option>
     </select>
   </label>
   <label>

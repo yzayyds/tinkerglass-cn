@@ -1,16 +1,7 @@
 <script lang="ts">
-  import { guideIds } from "#web/plugin-guide.ts";
+  import { guideIds, pluginChineseName } from "#web/plugin-guide.ts";
 
-  const nameOf: Record<string, string> = {
-    aircraft_list: "飞机列表", analog: "模拟 FPV", background: "背景", bfconfig: "BF 调参器",
-    clock: "时钟（clock 版）", dgalants_clock: "时钟（dgalants_clock 版）", crashtest: "崩溃测试",
-    maxde_doom: "Doom", backpack: "ELRS 背包", fwdump: "固件转储", lookup: "抬头提醒",
-    network: "网络", osd_fonts: "OSD 字体", overlap: "OverLap", pcdisplay: "PC Display",
-    qol: "体验优化", raw_stream_unlocker: "RAW 码流解锁器", realview_wide: "宽屏 Real View",
-    screencast: "屏幕投送", snow: "雪景", sounds: "音效", riebart_stereodoom: "StereoDoom",
-    template: "模板", themes: "主题",
-  };
-  const names = (ids: string[]) => ids.map((id) => nameOf[id] ?? id).join("、");
+  const names = (ids: string[]) => ids.map(pluginChineseName).join("、");
   const verified = guideIds("verified");
   const pending = guideIds("pending");
   const recommended = guideIds(undefined, "recommended");
@@ -20,11 +11,11 @@
 
 <aside class="zh-guide" aria-label="中文版安装建议">
   <h3>中文版怎么选</h3>
-  <p><strong>中文状态</strong>看它有没有在这个中文测试包里经过 G3 启动验证；<strong>安装建议</strong>是中文站按普通用户场景给的参考，不是官方评级。</p>
+  <p><strong>汉化状态</strong>看它有没有完成汉化并经过 G3 启动验证；<strong>安装建议</strong>是中文站按普通用户场景给的参考，不是官方评级。</p>
   <dl>
-    <dt><span class="tag zh verified">中文 · 已实测</span></dt>
+    <dt><span class="tag zh verified">已完成汉化</span></dt>
     <dd>{names(verified)}</dd>
-    <dt><span class="tag zh pending">中文 · 待验证</span></dt>
+    <dt><span class="tag zh pending">还没完成汉化</span></dt>
     <dd>{names(pending)}（未放进当前稳定测试包，先不必安装）</dd>
     <dt><span class="tag fit recommended">推荐安装</span></dt>
     <dd>{names(recommended)}</dd>
@@ -33,7 +24,7 @@
     <dt><span class="tag fit avoid">普通用户不建议</span></dt>
     <dd>{names(avoid)}</dd>
   </dl>
-  <p class="small">普通用户优先从“推荐安装”里选；只在特定设备、玩法或进阶需求下才看“按需”。官方版本仍可在插件市场查看，但装官方版会覆盖中文版。插件目录实时读取官方版本；这里“已实测”绑定到已测版本号，官方发布新版后会自动降为“中文 · 待验证”。</p>
+  <p class="small">普通用户优先从“推荐安装”里选；只在特定设备、玩法或进阶需求下才看“按需”。官方版本仍可在插件市场查看，但装官方版会覆盖中文版。插件目录实时读取官方版本；这里的“已完成汉化”绑定到已测版本号，官方发布新版后会自动降为“还没完成汉化”。</p>
 </aside>
 
 <style>

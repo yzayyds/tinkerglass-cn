@@ -39,8 +39,8 @@ const guide: Record<string, PluginGuide> = {
 };
 
 export const chineseLabels: Record<ChineseState, string> = {
-  verified: "中文 · 已实测",
-  pending: "中文 · 待验证",
+  verified: "已完成汉化",
+  pending: "还没完成汉化",
 };
 export const fitLabels: Record<UserFit, string> = {
   recommended: "推荐安装",
@@ -63,6 +63,20 @@ export function pluginGuide(id: string, version?: string): PluginGuide | undefin
     return { ...known, chinese: "pending", outdated: true };
   }
   return known;
+}
+
+const chineseNames: Record<string, string> = {
+  aircraft_list: "飞机列表", analog: "模拟 FPV", background: "背景", bfconfig: "BF 调参器",
+  clock: "时钟（clock 版）", dgalants_clock: "时钟（dgalants_clock 版）", crashtest: "崩溃测试",
+  maxde_doom: "Doom", backpack: "ELRS 背包", fwdump: "固件转储", lookup: "抬头提醒",
+  network: "网络", osd_fonts: "OSD 字体", overlap: "OverLap", pcdisplay: "PC Display",
+  qol: "体验优化", raw_stream_unlocker: "RAW 码流解锁器", realview_wide: "宽屏 Real View",
+  screencast: "屏幕投送", snow: "雪景", sounds: "音效", riebart_stereodoom: "StereoDoom",
+  template: "模板", themes: "主题",
+};
+
+export function pluginChineseName(id: string): string {
+  return chineseNames[id] ?? id;
 }
 
 export function guideIds(chinese?: ChineseState, fit?: UserFit): string[] {

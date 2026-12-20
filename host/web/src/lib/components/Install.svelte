@@ -4,6 +4,7 @@
   // previews it is also offered over an installed version.
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
+  import { onMount } from "svelte";
   import { app, localModIds } from "#web/app.svelte.ts";
   import { isAlpha, isCore, modMaturity, requiredIds, supportsFirmware, type Manifest } from "#core/mod/manifest.ts";
   import { device } from "#core/contract.ts";
@@ -13,6 +14,8 @@
   import MarketplaceInstall from "./MarketplaceInstall.svelte";
   import ExperimentalWarning from "./ExperimentalWarning.svelte";
   import { fullBundleTest } from "#web/test-bundle.ts";
+  import { chineseLabels, guideIds, pluginChineseName, pluginGuide } from "#web/plugin-guide.ts";
+  import { listLiveLatestVersions } from "#web/mod-proxy.ts";
 
   const preview = SOURCE === "preview";
 
@@ -21,6 +24,11 @@
       !isCore(m.manifest.id) && (app.devMode || PREVIEW_PR !== undefined || !isAlpha(m.manifest))),
   );
   let chosen = $state<string[]>(fullBundleTest() ? mods.map((m) => m.manifest.id) : app.selection());
+  let latestVersions = $state<Record<string, string>>({});
+  const pendingNames = guideIds("pending").map(pluginChineseName).join("、");
+  onMount(() => {
+    void listLiveLatestVersions().then((versions) => { latestVersions = versions; }).catch(() => {});
+  });
   /** What the chosen mods require (the install adds it whatever its box says): id → the name of a mod that needs it */
   const required = $derived.by(() => {
     const byId = new Map((app.bundle?.meta.mods ?? []).map((m) => [m.manifest.id, m.manifest]));
@@ -87,20 +95,39 @@
       {/if}
     </p>
 
+    <div class="cn-summary" role="note">
+      <div class="cn-row">
+        <span class="cn-pill done">✓ {chineseLabels.verified}</span>
+        <span>下面这 {mods.length} 个插件都已经完成汉化，并通过 G3 启动检查，可以直接勾选安装。</span>
+      </div>
+      <div class="cn-row">
+        <span class="cn-pill todo">{chineseLabels.pending}</span>
+        <span>另外 {guideIds("pending").length} 个插件还没完成汉化或未纳入本安装包，所以这里不显示：{pendingNames}。<a href={resolve("/mods")} target="_blank" rel="noopener">查看完整插件说明 →</a></span>
+      </div>
+      <p class="small muted">安装包只包含已验证的中文版；如果官方发布了还没汉化的新版，对应卡片会直接标“最新版还没汉化”，不会把旧版的汉化状态套到新版上。</p>
+    </div>
+
     <ul class="mods" aria-label="Mods">
       {#each mods as m (m.manifest.id)}
         {@const x = m.manifest}
         {@const needed = required.get(x.id)}
         {@const on = chosen.includes(x.id) || !!needed}
+        {@const guide = pluginGuide(x.id, x.version)}
+        {@const latest = latestVersions[x.id]}
+        {@const latestUnlocalized = !!latest && latest !== x.version && pluginGuide(x.id, latest)?.chinese !== "verified"}
         <li>
           <label class="mod" class:on>
             <input type="checkbox" checked={on} disabled={!!needed} onchange={(e) => toggle(x.id, e.currentTarget.checked)} />
             <span class="mico"><Icon name={modIcon(x.id)} size={22} /></span>
             <span class="body">
               <span class="name"><strong>{x.name}</strong>
+                {#if guide?.chinese === "verified" && !latestUnlocalized}<span class="cn-pill done">✓ {chineseLabels.verified}</span>
+                {:else if latestUnlocalized}<span class="cn-pill todo">最新版还没汉化</span>
+                {:else}<span class="cn-pill todo">{chineseLabels[guide?.chinese ?? "pending"]}</span>{/if}
                 {#if x.default}<span class="pill accent">Recommended</span>{/if}
                 {#if modMaturity(x) !== "stable"}<span class="pill warn">{modMaturity(x).toUpperCase()}</span>{/if}</span>
               <span class="muted small">{x.summary}</span>
+              {#if latestUnlocalized}<span class="small warn">当前安装包提供的是已汉化的 v{x.version}；官方最新 v{latest} 还没完成汉化。</span>{/if}
               {#if needed}<span class="small">Required by {needed}: installed with it.</span>{/if}
               {#if x.schema === 3 && (!app.fw?.version || !supportsFirmware(x, device.platform, app.fw.version))}
                 <span class="small warn">Requires platform / firmware: {Object.entries(x.platforms).map(([platform, range]) => `${platform} ${range}`).join(", ")}.</span>
@@ -157,6 +184,12 @@
   .on .mico { background: var(--accent-soft); color: var(--accent); }
   .body { display: grid; gap: 3px; flex: 1; min-width: 0; }
   .name { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .cn-summary { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+  .cn-row { display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; }
+  .cn-summary p { margin: 0; }
+  .cn-pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; line-height: 1.5; }
+  .cn-pill.done { background: #e3f3dc; color: #2d6a22; }
+  .cn-pill.todo { background: #fff1cc; color: #7a5a00; }
   .tick { width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--line-strong); display: inline-grid; place-items: center; flex: none; color: transparent; }
   .on .tick { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
   .warn { color: var(--warn); }

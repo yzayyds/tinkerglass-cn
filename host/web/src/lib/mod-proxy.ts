@@ -73,6 +73,25 @@ export const listKnownMods = async (): Promise<CatalogMod[]> => {
   await Promise.all(workers);
   return out;
 };
+
+/** Newest non-yanked official version of each plugin ID. No trust checks. */
+export async function listLiveLatestVersions(): Promise<Record<string, string>> {
+  const mods = await marketplaceRequest(() => listMods(proxyUrl(), true));
+  const latest: Record<string, string> = {};
+  const newer = (a: string, b: string) => {
+    const left = a.replace(/^v/, "").split(/[.+-]/).map((part) => Number.parseInt(part, 10) || 0);
+    const right = b.replace(/^v/, "").split(/[.+-]/).map((part) => Number.parseInt(part, 10) || 0);
+    for (let i = 0; i < Math.max(left.length, right.length); i++) {
+      if ((left[i] ?? 0) !== (right[i] ?? 0)) return (left[i] ?? 0) > (right[i] ?? 0);
+    }
+    return false;
+  };
+  for (const mod of mods) {
+    if (mod.yanked !== undefined) continue;
+    if (!latest[mod.id] || newer(mod.version, latest[mod.id])) latest[mod.id] = mod.version;
+  }
+  return latest;
+}
 export const proxiedArchiveUrl = (source: ModSource, tag: string, id: string, digest: string) =>
   modProxyArchiveUrl(proxyUrl(), source, tag, id, digest);
 export const loadAttestations = (source: ModSource, tag: string, id: string, digest: string) =>
