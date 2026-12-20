@@ -300,10 +300,14 @@
   // a card switched to its local checkout installs the user's own build, not the untrusted release
   const shownUntrusted = (item: ListedMod) =>
     isUntrustedItem(item) && !(item.kind === "remote" && item.local && localActive(item.mod.id));
+  function guideOf(item: ListedMod) {
+    if (item.kind === "local") return pluginGuide(item.mod.id, item.mod.manifest?.version);
+    return pluginGuide(item.mod.id, item.mod.version);
+  }
   const visible = $derived(
     filterMods(stateFiltered, query, "all", status, sort, "all", trust, shownUntrusted)
-      .filter((item) => chineseFilter === "all" || pluginGuide(item.mod.id)?.chinese === chineseFilter)
-      .filter((item) => fitFilter === "all" || pluginGuide(item.mod.id)?.fit === fitFilter),
+      .filter((item) => chineseFilter === "all" || guideOf(item)?.chinese === chineseFilter)
+      .filter((item) => fitFilter === "all" || guideOf(item)?.fit === fitFilter),
   );
   const trustedVisible = $derived(visible.filter((item) => !shownUntrusted(item)));
   const untrustedVisible = $derived(visible.filter(shownUntrusted));

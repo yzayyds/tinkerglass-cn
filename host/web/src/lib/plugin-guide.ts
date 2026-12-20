@@ -3,7 +3,13 @@
 // maturity or trust ratings.
 export type ChineseState = "verified" | "pending";
 export type UserFit = "recommended" | "optional" | "avoid";
-export type PluginGuide = { chinese: ChineseState; fit: UserFit };
+export type PluginGuide = { chinese: ChineseState; fit: UserFit; outdated?: boolean };
+/** Visible version that was actually installed and passed the G3 health check. */
+const testedVersions: Record<string, string> = {
+  aircraft_list: "1.1.3", analog: "0.7.0", background: "4.6.1", dgalants_clock: "0.1.1",
+  maxde_doom: "0.9.2", network: "0.3.2", osd_fonts: "0.4.1", pcdisplay: "0.5.3",
+  qol: "0.1.0", riebart_stereodoom: "0.1.0", screencast: "0.4.1", sounds: "1.3.1", themes: "0.2.0",
+};
 
 const guide: Record<string, PluginGuide> = {
   aircraft_list: { chinese: "verified", fit: "recommended" },
@@ -47,8 +53,16 @@ export const fitNotes: Record<UserFit, string> = {
   avoid: "测试、开发或底层维护用途；普通用户不需要安装。",
 };
 
-export function pluginGuide(id: string): PluginGuide | undefined {
-  return guide[id];
+export function pluginGuide(id: string, version?: string): PluginGuide | undefined {
+  const known = guide[id];
+  if (!known) return undefined;
+  if (known.chinese === "verified" && version && testedVersions[id] &&
+      version.replace(/^v/, "") !== testedVersions[id]) {
+    // The official catalog is fetched live. A newer release keeps its
+    // usefulness label, but its translation is not yet verified for this UI.
+    return { ...known, chinese: "pending", outdated: true };
+  }
+  return known;
 }
 
 export function guideIds(chinese?: ChineseState, fit?: UserFit): string[] {

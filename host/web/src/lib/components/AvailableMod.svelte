@@ -47,7 +47,7 @@
 
   const icon = $derived(modIcon(id));
   const name = $derived(manifest?.name ?? id);
-  const guide = $derived(pluginGuide(id));
+  const guide = $derived(pluginGuide(id, manifest?.version ?? version));
 </script>
 
 <article class="available" class:selected class:update={!!update}>
