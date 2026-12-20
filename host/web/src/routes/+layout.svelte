@@ -177,11 +177,11 @@
   .top { border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 82%, transparent); backdrop-filter: blur(10px) saturate(1.4); }
   /* brand left, the app in the middle, the rest right: three columns, so nothing moves between pages */
   .top-in { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; padding-block: 12px; }
-  .brand { display: inline-flex; gap: 10px; align-items: center; font-weight: 760; font-size: 19px; color: var(--ink); text-decoration: none; letter-spacing: -0.02em; justify-self: start; }
+  .brand { display: inline-flex; gap: 12px; align-items: center; font-weight: 760; font-size: 23px; color: var(--ink); text-decoration: none; letter-spacing: -0.02em; justify-self: start; }
   .brand-text { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; line-height: 1.12; }
   .brand-name { white-space: nowrap; }
-  .brand-edition { display: inline-block; margin-left: 3px; padding: 2px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 720; letter-spacing: 0; vertical-align: 2px; }
-  .brand-tagline { color: var(--muted); font-size: 11.5px; font-weight: 600; letter-spacing: 0.04em; }
+  .brand-edition { display: inline-block; margin-left: 4px; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 13.5px; font-weight: 720; letter-spacing: 0; vertical-align: 3px; }
+  .brand-tagline { color: var(--accent); font-size: 13px; font-weight: 650; letter-spacing: 0.04em; }
   nav { gap: 4px; justify-self: end; flex-wrap: nowrap; }
   nav a { color: var(--muted); text-decoration: none; font-weight: 600; padding: 8px 12px; border-radius: 8px; transition: background-color 0.15s, color 0.15s; }
   nav a:hover { color: var(--ink); background: var(--accent-soft); }
