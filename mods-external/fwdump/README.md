@@ -61,31 +61,28 @@ keys: keep it to yourself, and never commit any of it to this repository (AGENTS
 
 ## Developing and testing locally
 
-Clone the [tinkerglass](https://github.com/tinkerglass-org/tinkerglass) platform repository (requires Node ≥ 24, pnpm, and Android NDK r25+) and place your mod checkout under `mods-external/`:
+Clone the [tinkerglass](https://github.com/tinkerglass-org/tinkerglass) platform repository (requires Node ≥ 24, pnpm, and Android NDK r25+) and place this checkout under `mods-external/`:
 
 ```sh
 git clone https://github.com/tinkerglass-org/tinkerglass
-git clone https://github.com/<owner>/<your-mod-repo> tinkerglass/mods-external/<your_id>
+git clone https://github.com/m00nyONE/tinkerglass-mod-fwdump tinkerglass/mods-external/fwdump
 cd tinkerglass && pnpm install
 ```
 
 External checkouts in `mods-external/` are picked up automatically regardless of `maturity`:
 
 ```sh
-pnpm test                     # mods/fwdump/test: needs Linux and cc (./tg dev test elsewhere)
-./tg dev build --only=fwdump                    # compile platform + local mods in mods-external/
-./tg dev push fwdump            # RAM install on the goggles (gone after a reboot)
-./tg logs -f --mod fwdump       # follow your mod's logs
-./tg web                           # local web app with live rebuilds of mods-external/
+pnpm exec tsx --test mods-external/fwdump/test/fwdump.test.ts   # needs Linux and cc (pnpm tg dev test elsewhere)
+pnpm tg dev build --only=fwdump       # compile platform + local mods in mods-external/
+pnpm tg dev push fwdump               # RAM install on the goggles (gone after a reboot)
+pnpm tg logs -f --mod fwdump          # follow the mod's logs
+pnpm tg web                           # local web app with live rebuilds of mods-external/
 ```
 
 To build a standalone marketplace release archive (`out/tinkerglass-mod.zip`) locally:
 
 ```sh
-./tg dev pack --dir=mods-external/<your_id>
-# if your mod has a web panel:
-./tg dev panel --dir=mods-external/<your_id>
-./tg dev pack --dir=mods-external/<your_id> --panel="$PWD/out/panels/<your_id>"
+pnpm tg dev pack --dir=mods-external/fwdump
 ```
 
 ## Publishing to the marketplace
@@ -95,8 +92,8 @@ To build a standalone marketplace release archive (`out/tinkerglass-mod.zip`) lo
 3. **Tag a release:** set `"version"` in `mod.json` to a plain SemVer version (no prerelease suffix), commit, and push a matching `v<version>` tag:
 
    ```sh
-   git tag v0.1.0
-   git push origin main v0.1.0
+   git tag v<version>
+   git push origin main v<version>
    ```
 
    CI validates `mod.json`, builds `tinkerglass-mod.zip` (including any `web.panel`), attaches a GitHub Actions build-provenance attestation, publishes the GitHub release, and announces it to `https://api.tinkerglass.org`.
@@ -105,8 +102,8 @@ To build a standalone marketplace release archive (`out/tinkerglass-mod.zip`) lo
 
 By default, the tinkerglass web app and CLI only list and install mods built in `tinkerglass-org` or attested by tinkerglass maintainers.
 
-- Anyone can test or install third-party mods immediately by enabling **Developer mode → Show and install untrusted mods** in the web app (or passing `--allow-untrusted` to `./tg mod`).
-- Maintainers can vouch for a third-party release with `./tg mod attest <repository-url>`, which makes that release trusted in the default catalog.
+- Anyone can test or install third-party mods immediately by enabling **Developer mode → Show and install untrusted mods** in the web app (or passing `--allow-untrusted` to `pnpm tg mod`).
+- Maintainers can vouch for a third-party release with `pnpm tg mod attest <repository-url>`, which makes that release trusted in the default catalog.
 - Mods can also be added to the [`tinkerglass-org`](https://github.com/tinkerglass-org) GitHub organization on request so their releases are trusted by default.
 
 ## Further reading

@@ -7,7 +7,7 @@
   "sdk": "^1.0.0",
   "id": "fwdump",
   "name": "Firmware Dump",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "summary": "Copies the goggles' filesystems to the SD card, as files (rootFS) or as raw images.",
   "description": "Two buttons on its page (More → tinkerglass → Mods → Firmware Dump). rootFS writes the files of the root and of every filesystem on the internal storage (system, vendor, data, …) as one tar archive (owners, modes and SELinux labels kept); raw writes an image of the block device under each of them, which a PC mounts as ext4. A switch per filesystem below them picks what is dumped (all on but /blackbox, DJI's logs of several GB, and /blackbox/upgrade). The internal media partition with the recordings and the SD card are always left out, and virtual filesystems (/proc, /sys, /dev) are never read. Each dump goes to dump/<date>_<kind>/ on the SD card, named after the goggles' date. It checks that an SD card is mounted and has room first, only reads the goggles' storage, and runs at low priority while the goggles stay usable. Files larger than the card's filesystem allows (4 GB on FAT32) are split into numbered parts: join them with cat. The dump holds your goggles' own settings, pairings and keys from /data: keep it private.",
   "authors": [
@@ -27,15 +27,40 @@
     "writes the dump/ folder on the SD card"
   ],
   "build": {
-    "preload": {
-      "src": [
-        "src/*.c"
-      ],
-      "cflags": [
-        "-U_FORTIFY_SOURCE"
-      ]
+    "bins": {
+      "fwdump": {
+        "src": [
+          "src/*.c"
+        ],
+        "cflags": [
+          "-Wall",
+          "-Wextra"
+        ]
+      }
     }
   },
+  "menu": [
+    {
+      "label": "rootFS",
+      "subtitle": "The files, as one tar archive",
+      "run": "fwdump",
+      "args": [
+        "rootfs"
+      ],
+      "priority": 200,
+      "kind": "action"
+    },
+    {
+      "label": "raw",
+      "subtitle": "Images of the block devices",
+      "run": "fwdump",
+      "args": [
+        "raw"
+      ],
+      "priority": 190,
+      "kind": "action"
+    }
+  ],
   "config": {
     "fs_root": {
       "type": "bool",

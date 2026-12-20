@@ -15,8 +15,10 @@
   <dl>
     <dt><span class="tag zh verified">已完成汉化</span></dt>
     <dd>{names(verified)}</dd>
-    <dt><span class="tag zh pending">还没完成汉化</span></dt>
-    <dd>{names(pending)}（当前没有随站提供的中文版）</dd>
+    {#if pending.length}
+      <dt><span class="tag zh pending">还没完成汉化</span></dt>
+      <dd>{names(pending)}（当前没有随站提供的中文版）</dd>
+    {/if}
     <dt><span class="tag fit recommended">推荐安装</span></dt>
     <dd>{names(recommended)}</dd>
     <dt><span class="tag fit optional">非必要 · 按需</span></dt>
@@ -24,7 +26,7 @@
     <dt><span class="tag fit avoid">普通用户不建议</span></dt>
     <dd>{names(avoid)}</dd>
   </dl>
-  <p class="small">普通用户优先从“推荐安装”里选；只在特定设备、玩法或进阶需求下才看“按需”。连接眼镜后，在版本下拉框里选标“已汉化（中文版）”的版本会安装本站中文构建；选标“未汉化（英文原版）”的版本会安装官方英文构建。插件目录实时读取官方版本；这里的“已完成汉化”绑定到已测版本号，官方发布新版后会自动降为“还没完成汉化”。</p>
+  <p class="small">普通用户优先从“推荐安装”里选；只在特定设备、玩法或进阶需求下才看“按需”。连接眼镜后，在版本下拉框里选标“已汉化（中文版）”的版本会安装本站中文构建；选标“未汉化（英文原版）”的版本会安装官方英文构建。插件目录实时读取官方版本；这里的“已完成汉化”绑定到已构建版本号，官方发布新版后会自动降为“还没完成汉化”。</p>
 </aside>
 
 <style>

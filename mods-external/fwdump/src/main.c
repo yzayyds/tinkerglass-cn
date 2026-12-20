@@ -22,6 +22,12 @@
 #include "fwdump.h"
 #include "tg_status.h"
 
+#ifdef TG_I18N_ZH
+#define TG_TR_FMT(en, zh) zh
+#else
+#define TG_TR_FMT(en, zh) en
+#endif
+
 #ifndef TG_BUILD_VERSION
 #define TG_BUILD_VERSION "host"
 #endif
@@ -99,7 +105,7 @@ void fw_progress(uint64_t done) {
     human(a, sizeof a, done);
     human(b, sizeof b, g_total);
     snprintf(value, sizeof value, "%s %d%%", g_label, pct);
-    snprintf(detail, sizeof detail, "%s of about %s", a, b);
+    snprintf(detail, sizeof detail, TG_TR_FMT("%s of about %s", "已写入 %s，共约 %s"), a, b);
     status(1, "blue", value, detail);
 }
 
@@ -198,8 +204,11 @@ static void remove_leftovers(const char *dir) {
         if (e->d_name[0] != '.' || nl <= sl + 1 || strcmp(e->d_name + nl - sl, TG_DUMP_PARTIAL)) continue;
         char path[PATH_MAX];
         if (fw_join(path, sizeof path, dir, e->d_name) < 0) continue;
+        struct stat st;
         fw_log("removing the leftover %s", path);
-        remove_folder(path);
+        /* a link is unlinked, never followed into */
+        if (fstatat(dirfd(d), e->d_name, &st, AT_SYMLINK_NOFOLLOW) == 0 && S_ISDIR(st.st_mode)) remove_folder(path);
+        else if (unlinkat(dirfd(d), e->d_name, 0) < 0) fw_log("cannot remove %s: %s", path, strerror(errno));
     }
     closedir(d);
 }
@@ -333,12 +342,21 @@ static int sources(fw_source *out, int max, int raw, const char *sd, int *off) {
     return c.n;
 }
 
-/* "/" → root.img, "/system" → system.img */
-static void image_name(const fw_source *s, char *out, size_t n) {
+/* "/" → root.img, "/system" → system.img; a name taken by an earlier source (/a/b and /a_b) gets -2, -3 */
+static void image_name(const fw_source *s, char used[][64], int i, char *out, size_t n) {
+    char stem[40];
     const char *m = s->mnt[1] ? s->mnt + 1 : "root";
     size_t k = 0;
-    for (; *m && k + 5 < n; m++) out[k++] = *m == '/' ? '_' : *m;
-    snprintf(out + k, n - k, ".img");
+    for (; *m && k + 1 < sizeof stem; m++) stem[k++] = *m == '/' ? '_' : *m;
+    stem[k] = 0;
+    snprintf(out, n, "%s.img", stem);
+    for (int j = 0, c = 2; j < i;) {
+        if (strcmp(used[j], out)) j++;
+        else {
+            snprintf(out, n, "%s-%d.img", stem, c++);
+            j = 0;
+        }
+    }
 }
 
 static void write_info(const char *dir, const char *kind, const char *when, const fw_source *src, int n) {
@@ -372,7 +390,7 @@ int main(int argc, char **argv) {
         return 2;
     }
     const char *kind = raw ? "raw" : "rootfs";
-    g_label = raw ? "raw" : "rootFS";
+    g_label = raw ? TG_TR_FMT("raw", "原始镜像") : TG_TR_FMT("rootFS", "根文件系统");
     signal(SIGHUP, SIG_IGN);
     signal(SIGPIPE, SIG_IGN);
     signal(SIGXFSZ, SIG_IGN);   /* a file too large for the card: EFBIG, then the next part */
@@ -426,13 +444,13 @@ int main(int argc, char **argv) {
     struct statfs fs;
     char need[24], have[24];
     uint64_t avail = statfs(sd, &fs) == 0 ? (uint64_t)fs.f_bavail * (uint64_t)fs.f_bsize : 0;
-    /* a tar holds a little more than the data: headers, and blocks of 512 */
-    uint64_t want = g_total + g_total / 50 + ((uint64_t)TG_DUMP_RESERVE_MB << 20);
+    /* a tar holds a little more than the data: headers, and blocks of 512; an image is exact */
+    uint64_t want = g_total + (raw ? 0 : g_total / 50) + ((uint64_t)TG_DUMP_RESERVE_MB << 20);
     human(need, sizeof need, want);
     human(have, sizeof have, avail);
     if (avail < want) {
         char detail[96];
-        snprintf(detail, sizeof detail, "Needs %s, %s free", need, have);
+        snprintf(detail, sizeof detail, TG_TR_FMT("Needs %s, %s free", "需要 %s，可用 %s"), need, have);
         return fail("Not enough space", detail);
     }
 
@@ -447,10 +465,10 @@ int main(int argc, char **argv) {
     uint64_t done = 0;
     int rc = 0, unreadable = 0;
     if (raw) {
+        static char used[TG_DUMP_MAX_SOURCES][64];
         for (int i = 0; i < n && !rc; i++) {
-            char file[64];
-            image_name(&src[i], file, sizeof file);
-            rc = fw_raw_dump(&src[i], work, file, &done);
+            image_name(&src[i], used, i, used[i], sizeof used[i]);
+            rc = fw_raw_dump(&src[i], work, used[i], &done);
         }
     } else rc = fw_tar_dump(src, n, work, "rootfs.tar", &done, &unreadable);
     if (!rc) write_info(work, kind, when, src, n);
@@ -462,7 +480,10 @@ int main(int argc, char **argv) {
         snprintf(name, sizeof name, "%s-%d", base, i);
         if (fw_join(final, sizeof final, dir, name) < 0) rc = -1;
     }
-    if (!rc && (access(final, F_OK) == 0 || rename(work, final) < 0)) {
+    if (!rc && access(final, F_OK) == 0) {
+        fw_log("no free name for %s in %s", base, dir);
+        rc = -1;
+    } else if (!rc && rename(work, final) < 0) {
         fw_log("cannot rename %s to %s: %s", work, final, strerror(errno));
         rc = -1;
     }
@@ -475,7 +496,7 @@ int main(int argc, char **argv) {
 
     char detail[96], size[24];
     human(size, sizeof size, done);
-    if (unreadable) snprintf(detail, sizeof detail, TG_DUMP_DIR "/%s, %d file(s) unreadable", name, unreadable);
+    if (unreadable) snprintf(detail, sizeof detail, TG_TR_FMT(TG_DUMP_DIR "/%s, %d file(s) unreadable", TG_DUMP_DIR "/%s，%d 个文件无法读取"), name, unreadable);
     else snprintf(detail, sizeof detail, TG_DUMP_DIR "/%s, %s", name, size);
     fw_log("%s: saved %s/%s (%s read, %d file(s) unreadable)", kind, dir, name, size, unreadable);
     status(0, unreadable ? "amber" : "green", "Saved", detail);

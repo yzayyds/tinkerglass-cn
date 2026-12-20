@@ -203,7 +203,8 @@
       (mod): ListedMod => ({
         kind: "remote",
         mod,
-        local: localMods.find((item) => item.id === mod.id),
+        local: localMods.find((item) => item.id === mod.id &&
+          (!localizedDeploy || item.manifest?.version === mod.version)),
       }),
     ),
   );
@@ -223,7 +224,12 @@
     return [
       // a local checkout of a listed mod is one more version in that mod's dropdown
       ...localMods
-        .filter((mod) => !remote.some((item) => item.id === mod.id))
+        .filter((mod) => {
+          if (!remote.some((item) => item.id === mod.id)) return true;
+          const localVersion = mod.manifest?.version;
+          return localizedDeploy && localVersion !== undefined &&
+            !remote.some((item) => item.id === mod.id && item.version === localVersion);
+        })
         .map((mod): ListedMod => ({ kind: "local", mod })),
       ...(onselectInstalled
         ? installed
@@ -246,7 +252,8 @@
         (mod): ListedMod => ({
           kind: "remote",
           mod,
-          local: localMods.find((item) => item.id === mod.id),
+          local: localMods.find((item) => item.id === mod.id &&
+            (!localizedDeploy || item.manifest?.version === mod.version)),
         }),
       ),
     ];
@@ -394,7 +401,7 @@
     // (currently Clock dgalants_clock and StereoDoom). Keep them available as
     // embedded local builds so the Chinese install page still offers them.
     if (onselectLocal) for (const local of localMods) {
-      if (releaseItems.some((item) => item.mod.id === local.id)) continue;
+      if (releaseItems.some((item) => item.kind === "remote" && item.mod.id === local.id && item.mod.version === local.manifest?.version)) continue;
       if (pluginGuide(local.id, local.manifest?.version)?.chinese !== "verified") continue;
       const key = `local:${local.id}`;
       if (localizedPreselected.has(key)) continue;

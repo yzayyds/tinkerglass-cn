@@ -4,37 +4,40 @@
 export type ChineseState = "verified" | "pending";
 export type UserFit = "recommended" | "optional" | "avoid";
 export type PluginGuide = { chinese: ChineseState; fit: UserFit; outdated?: boolean };
-/** Visible version that was actually installed and passed the G3 health check. */
+/** Latest version included in the bundled Chinese build. */
 const testedVersions: Record<string, string> = {
-  aircraft_list: "1.1.3", analog: "0.7.0", background: "4.6.1", dgalants_clock: "0.1.1",
-  maxde_doom: "0.9.2", network: "0.3.2", osd_fonts: "0.4.1", pcdisplay: "0.5.3",
-  qol: "0.1.0", riebart_stereodoom: "0.1.0", screencast: "0.4.1", sounds: "1.3.1", themes: "0.2.0",
+  aircraft_list: "1.1.3", analog: "0.7.0", background: "4.6.1", backpack: "0.2.0",
+  bfconfig: "0.2.1", clock: "0.1.0", crashtest: "1.0.2", dgalants_clock: "0.1.1",
+  fwdump: "1.0.3", lookup: "1.0.0", maxde_doom: "0.9.2", network: "0.3.2",
+  osd_fonts: "0.4.1", overlap: "0.4.1", pcdisplay: "0.5.3", qol: "0.1.0",
+  raw_stream: "0.1.5", realview_wide: "0.6.0", riebart_stereodoom: "0.1.0",
+  screencast: "0.4.1", snow: "2.0.0", sounds: "1.3.1", template: "1.0.2", themes: "0.2.0",
 };
 
 const guide: Record<string, PluginGuide> = {
   aircraft_list: { chinese: "verified", fit: "recommended" },
   analog: { chinese: "verified", fit: "optional" },
   background: { chinese: "verified", fit: "recommended" },
-  bfconfig: { chinese: "pending", fit: "optional" },
-  clock: { chinese: "pending", fit: "optional" },
+  bfconfig: { chinese: "verified", fit: "optional" },
+  clock: { chinese: "verified", fit: "optional" },
   dgalants_clock: { chinese: "verified", fit: "optional" },
-  crashtest: { chinese: "pending", fit: "avoid" },
+  crashtest: { chinese: "verified", fit: "avoid" },
   maxde_doom: { chinese: "verified", fit: "optional" },
-  backpack: { chinese: "pending", fit: "optional" },
-  fwdump: { chinese: "pending", fit: "avoid" },
-  lookup: { chinese: "pending", fit: "optional" },
+  backpack: { chinese: "verified", fit: "optional" },
+  fwdump: { chinese: "verified", fit: "avoid" },
+  lookup: { chinese: "verified", fit: "optional" },
   network: { chinese: "verified", fit: "recommended" },
   osd_fonts: { chinese: "verified", fit: "recommended" },
-  overlap: { chinese: "pending", fit: "optional" },
+  overlap: { chinese: "verified", fit: "optional" },
   pcdisplay: { chinese: "verified", fit: "recommended" },
   qol: { chinese: "verified", fit: "recommended" },
-  raw_stream_unlocker: { chinese: "pending", fit: "optional" },
-  realview_wide: { chinese: "pending", fit: "optional" },
+  raw_stream: { chinese: "verified", fit: "optional" },
+  realview_wide: { chinese: "verified", fit: "optional" },
   screencast: { chinese: "verified", fit: "recommended" },
-  snow: { chinese: "pending", fit: "optional" },
+  snow: { chinese: "verified", fit: "optional" },
   sounds: { chinese: "verified", fit: "recommended" },
   riebart_stereodoom: { chinese: "verified", fit: "optional" },
-  template: { chinese: "pending", fit: "avoid" },
+  template: { chinese: "verified", fit: "avoid" },
   themes: { chinese: "verified", fit: "optional" },
 };
 
@@ -70,7 +73,7 @@ const chineseNames: Record<string, string> = {
   clock: "时钟（clock 版）", dgalants_clock: "时钟（dgalants_clock 版）", crashtest: "崩溃测试",
   maxde_doom: "Doom", backpack: "ELRS 背包", fwdump: "固件转储", lookup: "抬头提醒",
   network: "网络", osd_fonts: "OSD 字体", overlap: "OverLap", pcdisplay: "PC Display",
-  qol: "体验优化", raw_stream_unlocker: "RAW 码流解锁器", realview_wide: "宽屏 Real View",
+  qol: "体验优化", raw_stream: "RAW 码流", realview_wide: "宽屏 Real View",
   screencast: "屏幕投送", snow: "雪景", sounds: "音效", riebart_stereodoom: "StereoDoom",
   template: "模板", themes: "主题",
 };

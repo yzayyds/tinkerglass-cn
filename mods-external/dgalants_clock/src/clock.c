@@ -28,6 +28,7 @@
 
 #include "tg_dgalants_clock_contract.h"
 #include "tg_status.h"
+#include "../../../device/lib/ui/zh_cn_lookup.h"
 
 #define ERR_MAX 256
 /* Measured on Goggles 3: the call's route is the agent's channel, and Analog stops the agent while it runs. */
@@ -50,7 +51,7 @@ static int fail(char *err, const char *fmt, ...) __attribute__((format(printf, 2
 static int fail(char *err, const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
-    vsnprintf(err, ERR_MAX, fmt, ap);
+    vsnprintf(err, ERR_MAX, tg_zh_lookup(fmt), ap);
     va_end(ap);
     return -1;
 }

@@ -213,10 +213,10 @@
     ]
   },
   {
-    "id": "raw_stream_unlocker",
+    "id": "raw_stream",
     "source": "https://github.com/felizey/tinkerglass-mod-raw-stream",
-    "tag": "v0.1.4",
-    "name": "RAW stream unlocker",
+    "tag": "v0.1.5",
+    "name": "RAW Stream",
     "summary": "The drone's native H.264 or H.265 for Goggles Live or MPEG-TS players on TCP 9100.",
     "description": "Exports the encoded drone feed from the wireless decoder. USB Annex B serves Goggles Live over RNDIS. MPEG-TS serves OBS and FFmpeg. Start and stop on the ground. Switching briefly restarts DJI media. Stopping can also refresh the goggles' interface.",
     "capabilities": [

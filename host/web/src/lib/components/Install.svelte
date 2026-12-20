@@ -100,10 +100,12 @@
         <span class="cn-pill done">✓ {chineseLabels.verified}</span>
         <span>下面这 {mods.length} 个插件都已经完成汉化，并通过 G3 启动检查，可以直接勾选安装。</span>
       </div>
-      <div class="cn-row">
-        <span class="cn-pill todo">{chineseLabels.pending}</span>
-        <span>另外 {guideIds("pending").length} 个插件还没完成汉化或未纳入本安装包，所以这里不显示：{pendingNames}。<a href={resolve("/mods")} target="_blank" rel="noopener">查看完整插件说明 →</a></span>
-      </div>
+      {#if guideIds("pending").length}
+        <div class="cn-row">
+          <span class="cn-pill todo">{chineseLabels.pending}</span>
+          <span>另外 {guideIds("pending").length} 个插件还没完成汉化或未纳入本安装包，所以这里不显示：{pendingNames}。<a href={resolve("/mods")} target="_blank" rel="noopener">查看完整插件说明 →</a></span>
+        </div>
+      {/if}
       <p class="small muted">安装包只包含已验证的中文版；如果官方发布了还没汉化的新版，对应卡片会直接标“最新版还没汉化”，不会把旧版的汉化状态套到新版上。</p>
     </div>
 

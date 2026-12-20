@@ -3,7 +3,9 @@
     "name": "飞机列表",
     "summary": "在眼镜的“选择飞行器”列表中隐藏你不飞的机型。",
     "description": "列表中的每款飞行器都有一个开关（更多 → tinkerglass → 插件 → 飞机列表）；关闭后，这一行就不再显示。变化仅限于列表：眼镜仍可配对并切换到所有飞行器，遥控器同样可以操作；列表标记为当前选中的飞行器即使关闭开关也会保留（模拟 FPV 开启时保留的是 ANALOG；即使所有飞行器都关闭，已选中的那一项仍会保留）。其他插件添加的行（例如 Analog 的 ANALOG）也会保留。更改会在下次打开列表时生效。",
-    "capabilities": ["更改 DJI 的“选择飞行器”列表中显示哪些行"]
+    "capabilities": [
+      "更改 DJI 的“选择飞行器”列表中显示哪些行"
+    ]
   },
   "analog": {
     "name": "模拟 FPV",
@@ -30,7 +32,10 @@
     "name": "背景",
     "summary": "为眼镜主屏幕绘制安静的背景，也可以使用你自己的图片。",
     "description": "在眼镜上选择主屏幕背景（更多 → tinkerglass → 插件 → 背景）：tinkerglass 标识配等高线、极光、星空或等高线，这些背景都深色低调、不会干扰菜单，以图片形式随插件提供；也可以使用你自己的图片（在应用中选取，浏览器会把它转换为 1920×1080 的 JPEG）；或者保留 DJI 的原图。原厂图片不会被修改。",
-    "capabilities": ["替换对原厂背景图片的读取", "把你的图片保存在插件的数据目录中"]
+    "capabilities": [
+      "替换对原厂背景图片的读取",
+      "把你的图片保存在插件的数据目录中"
+    ]
   },
   "bfconfig": {
     "name": "BF 调参器",
@@ -73,7 +78,11 @@
     "name": "Doom",
     "summary": "在眼镜上运行 Doom。用头部或 RC Motion 3 瞄准，包含共享软件章节。",
     "description": "在眼镜上运行，而不是在电脑上。Doom 以 320×200 绘制，放大五倍显示在视频画面中央，DJI 的界面保持隐藏。可以用头部、Motion 3 倾斜或摇杆瞄准。摇杆负责行走和横向移动（在 Stick 模式下则负责转向），按下摇杆或 Motion 3 扳机即可开火。轻按 Back 开门，长按 Back 暂停。内含《Knee-Deep in the Dead》，没有声音。此卡片上的 Full WAD 字段可加载你自己拥有的 doom.wad，用来替换共享软件版。",
-    "capabilities": ["在视频画面中全屏运行", "读取按键", "头部追踪"]
+    "capabilities": [
+      "在视频画面中全屏运行",
+      "读取按键",
+      "头部追踪"
+    ]
   },
   "backpack": {
     "name": "ELRS 背包",
@@ -117,7 +126,10 @@
     "name": "OSD 字体",
     "summary": "选择 OSD 的字体：飞控叠加信息（Betaflight／INAV）和眼镜自身的读数。",
     "description": "分为两个独立部分。Betaflight 或 INAV 飞控显示的叠加信息由眼镜使用四套位图字体图集（MxDisplayPortBF/INAV HD/Auto）绘制：本插件用自己的字模替换原有图集，并从独立来源获取字形（ASCII 字符）和符号（单位、电池、箭头、人工地平线）：INAV 的 HD 字符集、Betaflight 的 MAX7456 字体（betaflight、clarity、default、bold、digital、large、vision）、高可读性 TTF，或你在应用里转换的字体；符号也可以使用 DJI 自带的图形。“auto”让每种画布保持自己的字体集。眼镜自身的 OSD 文本（电压、电池、计时和码率读数）由四种字型绘制：插件用图集提供字形——INAV 的 24×36 字符集、Atkinson Hyperlegible 或你的字体——并沿用 DJI 的字符间距，DJI 的图标保持不变。其余界面不受影响，也不会写入磁盘，因此切回 DJI 字体后完全恢复原样。",
-    "capabilities": ["更改飞控 OSD 叠加层的字体", "更改眼镜自身 OSD 文本的字体"]
+    "capabilities": [
+      "更改飞控 OSD 叠加层的字体",
+      "更改眼镜自身 OSD 文本的字体"
+    ]
   },
   "overlap": {
     "name": "OverLap",
@@ -134,7 +146,12 @@
     "name": "PC Display",
     "summary": "把眼镜当作电脑显示器，通过 USB 传输画面并支持头部追踪。",
     "description": "在眼镜的视频平面上显示来自电脑的 H.264／HEVC 视频流，使用硬件解码，并把头部朝向回传给电脑。在眼镜上从 更多 → tinkerglass → 插件 → PC Display，按页面第一行的 OK 启动，然后从网页应用或 eyepiece-pc 连接。",
-    "capabilities": ["视频平面", "传输画面时隐藏界面", "接管按键", "头部追踪"]
+    "capabilities": [
+      "视频平面",
+      "传输画面时隐藏界面",
+      "接管按键",
+      "头部追踪"
+    ]
   },
   "qol": {
     "name": "体验优化",
@@ -147,22 +164,15 @@
       "可选择让 DJI 的空闲管理器保持唤醒，从而不启动屏保"
     ]
   },
-  "raw_stream_unlocker": {
-    "name": "RAW 码流解锁器",
-    "summary": "将无人机原生 H.264 或 H.265 流提供给 Goggles Live 或 TCP 9100 上的 MPEG-TS 播放器。",
-    "description": "从无线解码器导出已编码的无人机码流。USB Annex B 通过 RNDIS 为 Goggles Live 提供视频，MPEG-TS 可提供给 OBS 和 FFmpeg。请在地面启动和停止。切换时会短暂重启 DJI 媒体服务。停止时也可以刷新眼镜界面。",
-    "capabilities": [
-      "从 DJI 无线解码器输入复制 Annex-B 访问单元",
-      "临时重新启动 DJI 媒体服务，并在停止时恢复",
-      "停止时可刷新眼镜界面",
-      "通过 TCP 9100 端口提供视频，没有身份验证或加密"
-    ]
-  },
   "realview_wide": {
     "name": "宽屏 Real View",
     "summary": "更宽的 Real View：使用前置摄像头全宽度的像素合并读数，并裁切为屏幕上实际显示的画面。",
     "description": "原生 Real View 只显示传感器窗口中央的 1420×799 区域，约 39×22 度。宽屏会把传感器切换到 2×2 像素合并的全宽读数，并把显示裁切到实际画面：全尺寸下约 54×43 度，居中且无闪烁。本插件会重启相机服务，并把代码仅加载到内存中的 DJI 相机和媒体服务器；切换回原厂设置、插件停止或断电重启后即恢复。想禁止双击打开 Real View，请使用 设置 > 显示 > 双击打开 Real View。",
-    "capabilities": ["更宽的 Real View", "模式变化时重启相机服务", "将代码加载到 DJI 相机和媒体服务器（ptrace）"]
+    "capabilities": [
+      "更宽的 Real View",
+      "模式变化时重启相机服务",
+      "将代码加载到 DJI 相机和媒体服务器（ptrace）"
+    ]
   },
   "screencast": {
     "name": "屏幕投送",
@@ -189,13 +199,21 @@
     "name": "音效",
     "summary": "自定义眼镜按键音效（轻柔点击、钟声、气泡、木质声或轻巧滴答声）以及蜂鸣器音量。",
     "description": "用专门设计的蜂鸣器音型替换导航按键声（移动、选择、返回）和连接提示音。警告、录像及其他声音保持原厂音型。音量滑块可以把声音调小，或放大到约两倍；开启“应用到所有声音”（默认）后，音量和关闭开关会作用于所有蜂鸣器声音，包括警告。关闭此项可让警告保持原厂音量且永远不会静音。新的选项或音量立即生效，并播放一次作为试听。",
-    "capabilities": ["通过 DJI 的蜂鸣器播放器播放自定义音符，替换原厂按键声", "缩放或静音 DJI 蜂鸣器播放器发出的所有音符"]
+    "capabilities": [
+      "通过 DJI 的蜂鸣器播放器播放自定义音符，替换原厂按键声",
+      "缩放或静音 DJI 蜂鸣器播放器发出的所有音符"
+    ]
   },
   "riebart_stereodoom": {
     "name": "StereoDoom",
     "summary": "在眼镜上以立体 3D 运行的 Doom。用头部或 RC Motion 3 瞄准，包含共享软件章节。",
     "description": "在眼镜上运行，而不是在电脑上。StereoDoom 在 VOP0 和 VOP1 上以原生立体 3D（或 2D）绘制 320×200 画面，DJI 界面保持隐藏。可以用头部、Motion 3 倾斜或摇杆瞄准。摇杆负责行走和横向移动（在 Stick 模式下则负责转向），按下摇杆或 Motion 3 扳机开火。轻按 Back 开门，双击 Back 跳跃，长按 Back 暂停。可在菜单或网页应用中实时调整 Stereo 3D、Eye Separation（IPD）和 Eye Order。内含《Knee-Deep in the Dead》，没有声音。此卡片上的 Full WAD 字段可加载你自己拥有的 doom.wad，用来替换共享软件版。",
-    "capabilities": ["在视频画面中全屏运行", "立体 3D", "读取按键", "头部追踪"]
+    "capabilities": [
+      "在视频画面中全屏运行",
+      "立体 3D",
+      "读取按键",
+      "头部追踪"
+    ]
   },
   "template": {
     "name": "模板",
@@ -207,6 +225,20 @@
     "name": "主题",
     "summary": "为 tinkerglass 控制台和 DJI 菜单提供配套的配色与外观。",
     "description": "为控制台以及原生界面的强调色、面板背景和边框选择配色（Tinkerglass、Ember、Ocean、Violet、Joshua、Neon）、系统外观（Windows 98、XP Classic、Windows XP、Windows 7、TempleOS、Hannah Montana Linux、Bebian、Ubuntu）或自定义。Windows 风格、TempleOS、Hannah Montana Linux 和 Bebian 还会改变控制台形状：直角或凸起边框、标题栏、复选框和滑块；Windows 7 为半透明。关闭深色模式会为控制台使用对应配色的浅色版本。选择自定义会在网页面板中显示独立颜色选择器。选择“原始”则保持两个界面不变。图片、视频以及警告／错误／状态颜色保持不变。主题更改会立即生效。",
-    "capabilities": ["在内存中更改原生界面的绘制颜色", "动态发布控制台的配色和形状"]
+    "capabilities": [
+      "在内存中更改原生界面的绘制颜色",
+      "动态发布控制台的配色和形状"
+    ]
+  },
+  "raw_stream": {
+    "name": "RAW 码流",
+    "summary": "把无人机原始 H.264 或 H.265 码流发送给 Goggles Live，或通过 TCP 9100 端口发给 MPEG-TS 播放器。",
+    "description": "从无线解码器导出已编码的无人机码流。USB Annex B 通过 RNDIS 为 Goggles Live 提供视频流；MPEG-TS 可提供给 OBS 和 FFmpeg。请在地面启动和停止。切换时会短暂重启 DJI 媒体服务；停止时也可以刷新眼镜界面。",
+    "capabilities": [
+      "从 DJI 无线解码器输入复制 Annex-B 访问单元",
+      "临时重新启动 DJI 媒体服务，并在停止时恢复",
+      "停止时可刷新眼镜界面",
+      "通过 TCP 9100 端口提供视频，没有身份验证或加密"
+    ]
   }
 }

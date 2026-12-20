@@ -149,6 +149,48 @@ test("rootfs: a tar of the tree in dump/<date>_rootfs, which tar extracts as it 
   assert.ok(lstatSync(x("fifo")).isFIFO());
 });
 
+test("rootfs: many hard links come back as links, not copies", () => {
+  const e = fake();
+  const n = 300;
+  mkdirSync(join(e.src, "h"));
+  for (let i = 0; i < n; i++) {
+    writeFileSync(join(e.src, `h/a${i}`), `${i}\n`);
+    linkSync(join(e.src, `h/a${i}`), join(e.src, `h/b${i}`));
+  }
+  assert.equal(run(e, "rootfs").code, 0);
+  const out = join(e.root, "out");
+  mkdirSync(out);
+  execFileSync("tar", ["-xf", join(e.sd, contract.dump.dir, `${today()}_rootfs`, "rootfs.tar"), "-C", out]);
+  for (let i = 0; i < n; i++) {
+    const a = statSync(join(out, e.src, `h/a${i}`)), b = statSync(join(out, e.src, `h/b${i}`));
+    assert.equal(a.ino, b.ino, `a${i} and b${i}`);
+    assert.equal(readFileSync(join(out, e.src, `h/b${i}`), "utf8"), `${i}\n`);
+  }
+});
+
+test("a link named like a leftover is removed, not followed", () => {
+  const e = fake();
+  const outside = join(e.root, "outside");
+  mkdirSync(outside);
+  writeFileSync(join(outside, "keep"), "x");
+  mkdirSync(join(e.sd, contract.dump.dir));
+  symlinkSync(outside, join(e.sd, contract.dump.dir, `.old${contract.dump.partial}`));
+  assert.equal(run(e, "rootfs").code, 0);
+  assert.deepEqual(dumps(e), [`${today()}_rootfs`]);
+  assert.equal(readFileSync(join(outside, "keep"), "utf8"), "x");
+});
+
+test("every dump folder name taken: the dump fails and says why", () => {
+  const e = fake();
+  const dir = join(e.sd, contract.dump.dir);
+  mkdirSync(join(dir, `${today()}_rootfs`), { recursive: true });
+  for (let i = 2; i < 100; i++) mkdirSync(join(dir, `${today()}_rootfs-${i}`));
+  assert.equal(run(e, "rootfs").code, 1);
+  assert.equal(status(e).value, "Dump failed");
+  assert.match(readFileSync(join(e.run, contract.dump.log), "utf8"), /no free name/);
+  assert.equal(dumps(e).length, 99, "no partial folder is left");
+});
+
 test("rootfs: every filesystem in the mounts table, but neither excluded nor virtual ones", (t) => {
   if (!existsSync("/dev/shm") || statSync("/dev/shm").dev === statSync(TMP).dev) return t.skip("needs /dev/shm as a filesystem of its own");
   const data = mkdtempSync("/dev/shm/fwdump-");

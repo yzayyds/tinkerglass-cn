@@ -46,8 +46,8 @@ jobs:
         run: pnpm typecheck
       - name: Check Chinese device fonts and table
         run: pnpm zh:device:check
-      - name: Build the tested Chinese bundle with localized plugins
-        run: ./tg dev build "--only=aircraft_list,analog,background,dgalants_clock,maxde_doom,network,osd_fonts,pcdisplay,qol,riebart_stereodoom,screencast,sounds,themes" --no-cache
+      - name: Build the Chinese bundle with all localized plugins
+        run: ./tg dev build --no-cache
       - name: Configure GitHub Pages
         id: pages
         uses: actions/configure-pages@v5

@@ -16,6 +16,7 @@
 #include "net_internal.h"
 #include "tg_contract.h"
 #include "tg_network_contract.h"
+#include "../../../device/lib/ui/zh_cn_lookup.h"
 
 static const char *const DAEMONS[] = { "hostapd", "dnsmasq", "wpa_supplicant" };
 #define NDAEMONS (sizeof DAEMONS / sizeof *DAEMONS)
@@ -30,7 +31,7 @@ int net_fail(char *err, size_t n, const char *fmt, ...) {
     if (err && n) {
         va_list ap;
         va_start(ap, fmt);
-        vsnprintf(err, n, fmt, ap);
+        vsnprintf(err, n, tg_zh_lookup(fmt), ap);
         va_end(ap);
     }
     return -1;
