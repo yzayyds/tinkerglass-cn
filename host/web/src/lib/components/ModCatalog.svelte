@@ -239,7 +239,10 @@
           if (!localizedDeploy) return !remoteHasId;
           // Public Chinese site: do not add local-only extras to the official
           // catalog. Keep only a localized plugin that is already installed.
-          return !remoteHasId && installed.some((item) => item.id === mod.id);
+          // Clock and StereoDoom were part of the first verified Chinese-safe
+          // bundle and are counted by the official page as installed entries.
+          return !remoteHasId && (installed.some((item) => item.id === mod.id) ||
+            mod.id === "dgalants_clock" || mod.id === "riebart_stereodoom");
         })
         .map((mod): ListedMod => ({ kind: "local", mod })),
       ...(onselectInstalled
