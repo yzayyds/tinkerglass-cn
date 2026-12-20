@@ -16,7 +16,7 @@ const testedVersions: Record<string, string> = {
 
 const guide: Record<string, PluginGuide> = {
   aircraft_list: { chinese: "verified", fit: "recommended" },
-  analog: { chinese: "verified", fit: "optional" },
+  analog: { chinese: "verified", fit: "recommended" },
   background: { chinese: "verified", fit: "recommended" },
   bfconfig: { chinese: "verified", fit: "optional" },
   dgalants_clock: { chinese: "verified", fit: "optional" },
@@ -25,19 +25,19 @@ const guide: Record<string, PluginGuide> = {
   backpack: { chinese: "verified", fit: "optional" },
   fwdump: { chinese: "verified", fit: "avoid" },
   lookup: { chinese: "verified", fit: "optional" },
-  network: { chinese: "verified", fit: "recommended" },
+  network: { chinese: "verified", fit: "optional" },
   osd_fonts: { chinese: "verified", fit: "recommended" },
   overlap: { chinese: "verified", fit: "optional" },
   pcdisplay: { chinese: "verified", fit: "recommended" },
-  qol: { chinese: "verified", fit: "recommended" },
+  qol: { chinese: "verified", fit: "optional" },
   raw_stream: { chinese: "verified", fit: "optional" },
   realview_wide: { chinese: "verified", fit: "optional" },
   screencast: { chinese: "verified", fit: "recommended" },
-  snow: { chinese: "verified", fit: "optional" },
+  snow: { chinese: "verified", fit: "recommended" },
   sounds: { chinese: "verified", fit: "recommended" },
   riebart_stereodoom: { chinese: "verified", fit: "optional" },
   template: { chinese: "verified", fit: "avoid" },
-  themes: { chinese: "verified", fit: "optional" },
+  themes: { chinese: "verified", fit: "recommended" },
 };
 
 export const chineseLabels: Record<ChineseState, string> = {
