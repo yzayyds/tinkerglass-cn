@@ -208,16 +208,12 @@
     {#if installed.some((mod) => mod.incompatible)}
       <p class="note warn">
         {installed.filter((mod) => mod.incompatible).map((mod) => `${mod.id} ${mod.version}`).join(", ")}
-        {installed.filter((mod) => mod.incompatible).length === 1 ? "was" : "were"} built for another tinkerglass version
-        and cannot stay installed. Each one is selected with its current marketplace release; one without a release is
-        removed.
+        是为旧版 tinkerglass 构建的，不能继续留在新核心中。页面已自动为每个插件选中当前市场里的兼容版本作为替换；没有可用版本的插件会被移除。
       </p>
     {/if}
     {#if installed.some(isLegacyMod)}
       <p class="note info">
-        Some installed mods predate the marketplace. Each one is selected with
-        the release of the same mod and will be migrated to it; unselect a mod
-        to remove it instead.
+        部分已安装的插件早于插件市场。页面会为它们选中同一插件的市场版本并迁移过去；取消勾选则改为移除。
       </p>
     {/if}
     {#if snapshotLoading}<p class="small muted" role="status">
