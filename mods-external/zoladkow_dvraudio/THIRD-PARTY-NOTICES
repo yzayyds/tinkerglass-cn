@@ -1,0 +1,7 @@
+This mod contains no third-party fonts or assets.
+
+ui/slots.h is based on doubletap.h of the tinkerglass mod "qol"
+(https://github.com/tinkerglass-org/tinkerglass-mod-qol, AGPL-3.0-or-later).
+
+It is built against the tinkerglass mod SDK headers and UI library, which are
+part of tinkerglass (AGPL-3.0-or-later; see NOTICE and LICENSE).

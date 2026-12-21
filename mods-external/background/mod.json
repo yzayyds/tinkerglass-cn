@@ -1,11 +1,11 @@
 {
   "schema": 3,
-  "sdk": "^1.0.0",
+  "sdk": "^1.6.0",
   "id": "background",
   "name": "Background",
-  "version": "4.6.1",
+  "version": "4.6.2",
   "summary": "A calm background for the home screen, drawn on the goggles, or your own picture.",
-  "description": "Choose the home screen background on the goggles (More → tinkerglass → Mods → Background): the tinkerglass mark on contour lines, Aurora, Stars or Contours, all dark and quiet behind the menus, shipped as pictures with the mod; your own picture (pick it in the app, it is converted to a 1920×1080 JPEG in the browser); or DJI's. The stock pictures stay untouched.",
+  "description": "Choose the home screen background on the goggles (More → tinkerglass → Mods → Background; on the Goggles N3 tinkerglass is in the main menu): the tinkerglass mark on contour lines, Aurora, Stars or Contours, all dark and quiet behind the menus, shipped as pictures with the mod; your own picture (pick it in the app, it is converted to a 1920×1080 JPEG in the browser); or DJI's. The stock pictures stay untouched.",
   "authors": [
     {
       "name": "grom-labs"
@@ -16,7 +16,8 @@
   ],
   "license": "AGPL-3.0-or-later",
   "platforms": {
-    "zv902": "1.0.1600"
+    "zv902": "1.0.1600",
+    "zv300": "1.0.900"
   },
   "maturity": "stable",
   "default": true,
@@ -25,7 +26,10 @@
     "keeps your own picture in its data folder"
   ],
   "assets": [
-    "assets/*.jpg"
+    "assets/*.jpg",
+    "LICENSE",
+    "NOTICE",
+    "THIRD-PARTY-NOTICES"
   ],
   "build": {
     "preload": {

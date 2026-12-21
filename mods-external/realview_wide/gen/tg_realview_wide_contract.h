@@ -7,6 +7,7 @@
 #define TG_REALVIEW_WIDE_CAMERA_CONF "camera.conf"
 #define TG_REALVIEW_WIDE_DISPLAY_CONF "display.conf"
 #define TG_REALVIEW_WIDE_STATE_FILE "applied"
+#define TG_REALVIEW_WIDE_VIEW_STATE_FILE "view.state"
 #define TG_REALVIEW_WIDE_CAMERA_PROCESS "dji_camera3"
 #define TG_REALVIEW_WIDE_MEDIA_PROCESS "dji_media_server"
 #define TG_REALVIEW_WIDE_UI_PROCESS "dji_glasses"

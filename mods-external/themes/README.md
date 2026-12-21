@@ -1,9 +1,10 @@
 # Themes
 
-Matching palettes for the tinkerglass console and DJI's stock UI on Goggles 3,
-firmware 01.00.1600.
+Matching palettes for the tinkerglass console and DJI's stock UI on the Goggles 3 (firmware
+01.00.1600) and the Goggles N3 (01.00.0900).
 
-Choose **More → tinkerglass → Mods → Themes → Theme**:
+Choose **More → tinkerglass → Mods → Themes → Theme** (on the Goggles N3 tinkerglass is in the main
+menu):
 
 | Theme | Accent | Surfaces |
 |---|---|---|

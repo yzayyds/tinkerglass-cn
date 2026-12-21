@@ -1,0 +1,85 @@
+name: Test report
+description: You flew or bench-tested OpenOFDM. Tell us how it went.
+title: "Test: "
+labels: ["test report"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: OpenOFDM version
+      placeholder: v0.2.0-experimental
+    validations:
+      required: true
+  - type: input
+    id: tinkerglass
+    attributes:
+      label: tinkerglass version
+      placeholder: v0.4.0
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Goggles firmware
+      placeholder: 01.00.1600
+    validations:
+      required: true
+  - type: dropdown
+    id: engine
+    attributes:
+      label: Engine
+      options:
+        - DSP 4 antennas (default)
+        - DSP 4 antennas (upstream)
+        - DSP
+        - E3T
+    validations:
+      required: true
+  - type: dropdown
+    id: recording
+    attributes:
+      label: Recording
+      options:
+        - Both (default)
+        - Lossless only
+        - Off
+        - Other
+  - type: input
+    id: channel
+    attributes:
+      label: Channel and video mode
+      placeholder: e.g. R1, 720p60
+  - type: input
+    id: transmitter
+    attributes:
+      label: Transmitter (air unit) and antennas
+  - type: dropdown
+    id: breakup
+    attributes:
+      label: Breakup / glitches
+      options:
+        - Clean
+        - A few glitches
+        - Often, still flyable
+        - Not flyable
+  - type: dropdown
+    id: latency
+    attributes:
+      label: Latency feel
+      options:
+        - Like HDZero / analog
+        - Slightly laggy
+        - Clearly laggy
+        - Not measured
+  - type: textarea
+    id: notes
+    attributes:
+      label: What happened
+      description: Range, where it broke up, anything odd. Settings you changed from the defaults.
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: Attach open_ofdm.log (Home → logs → OpenOFDM). Drag the file in here.
+    validations:
+      required: true

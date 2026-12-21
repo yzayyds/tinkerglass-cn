@@ -1,8 +1,10 @@
 # Aircraft List (`aircraft_list`)
 
 Hide aircraft you don't fly from the goggles' **Select Aircraft** list. Each aircraft has a
-switch in More → tinkerglass → Mods → Aircraft List (or in the app); off hides its row. A
-change applies the next time the list opens.
+switch in More → tinkerglass → Mods → Aircraft List (on the Goggles N3 tinkerglass is in the main
+menu), or in the app; off hides its row. A change applies the next time the list opens.
+
+Runs on the Goggles 3 (firmware 01.00.1600) and the Goggles N3 (01.00.0900).
 
 | Settings (two aircraft on) | Select Aircraft on the goggles |
 |---|---|
@@ -36,7 +38,8 @@ How it works: the list is drawn from a table of product types that DJI's UI fill
 is NULL. The mod leaves the table, the row count and the radio mark alone and wraps one exported
 function, the row's item (`DuStatusMenuUavSwitchItemMenuDataSource_At`): for a hidden row it
 returns NULL ([view.h](view.h)). It only removes rows, so rows other mods add to the list (the
-`analog` mod's ANALOG) stay. Firmware 01.00.1600 only: the data source's field offsets come from
-that build.
+`analog` mod's ANALOG) stay. The data source's field offsets come from 01.00.1600 and are the same
+in the Goggles N3's 01.00.0900. The N3 loads the UI library so that `dlsym` can't see it: the mod
+finds its functions with the SDK's `tg_sym`.
 
 What has been checked on the goggles is in [docs/safety.md](https://github.com/tinkerglass-org/tinkerglass/blob/main/docs/safety.md).

@@ -1,0 +1,68 @@
+tinkerglass — mod platform for DJI Goggles 3
+Copyright (c) 2026 Zuim
+
+tinkerglass is based on two AGPL-3.0 projects by grom-labs and keeps their notices:
+
+-------------------------------------------------------------------------------
+toolya — https://toolya.dev
+Copyright (c) 2026 grom-labs
+
+Additional terms under section 7(b) of the GNU Affero General Public License v3
+(they apply to toolya and to every work based on it):
+
+  You must preserve the attribution "toolya — https://toolya.dev" and this NOTICE file
+  in all copies and modified versions you distribute or make available over a network,
+  and in the Appropriate Legal Notices of the program (the `--version` output of the CLI
+  and the "about"/footer area of the web interface), if it displays them.
+-------------------------------------------------------------------------------
+natartos
+Copyright (c) 2026 grom-labs
+
+Licensed under the GNU Affero General Public License v3.0 (AGPL-3.0).
+-------------------------------------------------------------------------------
+
+Additional upstream components used by tinkerglass-mod-open-ofdm:
+
+-------------------------------------------------------------------------------
+fpvDROID & kepyur — 5.8 GHz OFDM / DataLink / Block decoder & synthetic TX
+https://github.com/Auburn/fpvDROID
+https://github.com/gilankpam/kepyur
+
+Licensed under the GNU General Public License v2.0 or later (GPL-2.0-or-later).
+-------------------------------------------------------------------------------
+OpenDJI — Sparrow2 receive hook / iq_pack.h
+Copyright (c) 2026 LAP87 and contributors
+https://github.com/LAP87/OpenDJI
+
+Licensed under the MIT License.
+-------------------------------------------------------------------------------
+
+This is a modified version of tinkerglass-mod-open-ofdm by earlynerd
+(https://github.com/earlynerd/tinkerglass-mod-open-ofdm), changed in December 2026: see "Changes in this
+version" in README.md and the git history.
+
+The E3T demodulator (the engine E3T), most of the code this version runs on, was written by yi5 (0x796935). Most of the
+work on the Sparrow2 radio itself, the DSP engine and the combining of the four antennas, was done by earlynerd.
+
+The DSP engine (hook/ap_ofdm.c, hook/build_ap_ofdm.py, hook/s2/, dsp/, assets/ap_ofdm.bin, assets/dsp_*.bin, view/s2_radio.*,
+view/ofdm_rx_dsp.c and the part of view/load.c that boots it) is taken from a later version of the same project, commit
+3edb1b3, also AGPL-3.0-or-later; view/s2_radio.* and view/ofdm_rx_dsp.c were changed. That version names lukdmine's
+Sparrow2 DSP tracking work as the origin of hook/s2/s2_restart.h and hook/s2/s2_track_guard.h (MIT, as marked in the
+files) and of the tracking, slip and level controls in hook/s2/s2_ofdm_demod.h.
+
+The 4-antenna firmware in ant4/ is copied from that project's branch phase-d/4ant-mrc-preflight, commit 8d7c166
+(full hash in ant4/COMMIT), AGPL-3.0-or-later, with the files marked so under MIT, and was changed in December 2026:
+ant4/README.md lists the files. The parts of view/s2_radio.* and view/load.c that drive it are from there too and were
+changed.
+
+The sources in ant4u/ are copies from the same branch, commit 67d9f44 (full hash in ant4u/COMMIT),
+AGPL-3.0-or-later, with the files marked so under MIT; ant4u/hook/s2/s2_ofdm_demod.h was changed (ant4u/README.md).
+assets/cp_ofdm4u2.bin and assets/ap_ofdm4u3.bin are built from them, assets/ap_ofdm4u2.bin from the unchanged copy. The images assets/ap_ofdm4u.bin and assets/cp_ofdm4u.bin are unchanged copies of that branch's commit 1d34efe.
+The calibration steps in view/s2_radio.c that only "DSP 4 antennas (upstream)" uses, and view/amt_trim.h, are from
+view/s2_radio.c of 1d34efe (unchanged in 67d9f44); the parts of view/ofdm_rx_dsp.c that only this engine uses
+(ofdm_dsp_set_upstream) follow view/ofdm_frontend.c of 67d9f44.
+
+Licensed under the GNU Affero General Public License v3.0 or later. See LICENSE.
+
+Not affiliated with, authorized, or endorsed by DJI or any commercial FPV video system manufacturer.
+DJI, Goggles 3, and related product names are trademarks of SZ DJI Technology Co., Ltd.

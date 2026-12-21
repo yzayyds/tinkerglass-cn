@@ -2,8 +2,8 @@
   "schema": 3,
   "sdk": "^1.0.0",
   "id": "realview_wide",
-  "name": "Real View wide",
-  "version": "0.6.0",
+  "name": "Real View Wide",
+  "version": "0.6.2",
   "summary": "A wider Real View: the front cameras' full-width binned readout, cropped to the real image on the display.",
   "description": "Stock Real View shows the centre 1420 x 799 of the sensor window: about 39 x 22 degrees. Wide switches the sensor to its 2x2-binned full-width readout and crops the display to the real image: about 54 x 43 degrees at full size, centred, no flicker. The mod restarts the camera and loads its code into DJI's camera and media server, in memory only; stock comes back with the setting, when the mod stops, or with a power cycle. To stop the double tap from opening Real View, use Settings > Display > Double tap opens Real View.",
   "authors": [{ "name": "Zuim", "github": "https://github.com/zuim" }],
@@ -14,7 +14,6 @@
   },
   "platforms": { "zv902": "1.0.1600" },
   "maturity": "alpha",
-  "default": false,
   "capabilities": [
     "wider Real View",
     "restarts the camera service when the mode changes",
@@ -22,7 +21,7 @@
   ],
   "build": {
     "preload": {
-      "src": ["rvw.c", "camera.c", "display.c"],
+      "src": ["rvw.c", "camera.c", "display.c", "view_state.c"],
       "cflags": ["-U_FORTIFY_SOURCE"]
     },
     "bins": {

@@ -15,8 +15,10 @@
  * counted, so the radio mark's getter and setter keep seeing table indices and nothing needs
  * translating.
  *
- * Layout of UavSwitchDataSource on 01.00.1600 (Ghidra, DuStatusMenu.c's bounds checks): the
- * selected table index at +0x230, the table int[13] at +0x238, its length at +0x26c.
+ * Layout of UavSwitchDataSource on the Goggles 3 01.00.1600 (Ghidra, DuStatusMenu.c's bounds checks):
+ * the selected table index at +0x230, the table int[13] at +0x238, its length at +0x26c; the same
+ * offsets in the Goggles N3's 01.00.0900 (OnGet, At and Size read them). The N3 loads the UI library
+ * RTLD_LOCAL, out of dlsym's reach: every lookup goes through tg_sym.
  * Settings are live: they apply the next time the list opens.
  *
  * SPDX-License-Identifier: AGPL-3.0-or-later
@@ -25,6 +27,7 @@
 #include <stdio.h>
 
 #include "tg.h"
+#include "tg_sym.h"
 #include "view.h"
 
 TG_MOD("aircraft_list");
@@ -46,8 +49,9 @@ static at_fn g_at;
 static get_fn g_get;                 /* OnGetToSetUavType, first definition */
 
 /* The exported wrapper is preloaded into dji_glasses' children too, where tg_mod_init never ran:
- * resolve the real function lazily. */
-#define REAL(var, name) (var ? var : (var = (__typeof__(var))dlsym(RTLD_NEXT, name)))
+ * resolve the real function lazily. The anchor must lie in this library: the address of an exported
+ * wrapper is the first definition loaded, which may be another module's. */
+#define REAL(var, name) (var ? var : (var = (__typeof__(var))tg_sym_next(name, (const void *)&g_active)))
 
 static int active(void) { return __atomic_load_n(&g_active, __ATOMIC_ACQUIRE); }
 
@@ -55,7 +59,7 @@ static int active(void) { return __atomic_load_n(&g_active, __ATOMIC_ACQUIRE); }
  * keeping DJI's selection then lists a hidden aircraft without its mark. OnGet is a plain getter
  * (analog's answers from state Size set), so calling it from At neither recurses nor blocks. */
 static int marked_row(const char *ds) {
-    if (!g_get) g_get = (get_fn)dlsym(RTLD_DEFAULT, "DuStatusMenuUavSwitchDataSource_OnGetToSetUavType");
+    if (!g_get) g_get = (get_fn)tg_sym("DuStatusMenuUavSwitchDataSource_OnGetToSetUavType");
     return g_get ? g_get((void *)ds) : *(const int *)(ds + DS_SELECTED);
 }
 
@@ -101,9 +105,9 @@ __attribute__((visibility("default"))) void tg_mod_changed(int what) {
 __attribute__((visibility("default")))
 int tg_mod_init(const tg_host *host) {
     H = host;
-    g_auto = (auto_fn)dlsym(RTLD_DEFAULT, "EwGetAutoObject");
-    g_ds_ref = dlsym(RTLD_DEFAULT, "DuStatusMenugUavSwitchDataSource");
-    g_ds_vmt = dlsym(RTLD_DEFAULT, "__vmt_DuStatusMenuUavSwitchDataSource");
+    g_auto = (auto_fn)tg_sym("EwGetAutoObject");
+    g_ds_ref = tg_sym("DuStatusMenugUavSwitchDataSource");
+    g_ds_vmt = tg_sym("__vmt_DuStatusMenuUavSwitchDataSource");
     if (!g_auto || !g_ds_ref || !g_ds_vmt) {
         TG_LOG(H, TG_WARN, "DJI's aircraft list not found; it stays complete");
         return 0;   /* harmless: the stock list, not a failed start */

@@ -10,6 +10,7 @@
 #include <unistd.h>
 
 #include "tg.h"
+#include "tg_sym.h"
 #include "palette.h"
 
 TG_MOD("themes");
@@ -56,8 +57,14 @@ static const struct { uintptr_t offset; int role; unsigned opacity; } BACKGROUND
     { TG_THEME_STOCK_SELECTION_BACKGROUND_OFFSET, TG_PAL_SELECTION, TG_THEME_STOCK_SELECTION_BACKGROUND_OPACITY },
 };
 
+/* The definition after ours. tg_sym_next also finds the Goggles N3's UI library, which dji_glasses
+ * loads RTLD_LOCAL. Its anchor must lie in this library: the address of one of our exported hooks
+ * is the first definition loaded (core.display's or analog's), and the next one after that leads
+ * back to us, an endless loop (seen on the N3). */
+#define NEXT(name) tg_sym_next(name, (const void *)&g_ready)
+
 static void *required_symbol(const char *name) {
-    void *fn = dlsym(RTLD_NEXT, name);
+    void *fn = NEXT(name);
     if (!fn) {
         fprintf(stderr, "themes: %s unavailable\n", name);
         abort();
@@ -331,16 +338,16 @@ int EwBmpLoadClut(const bitmap *res, surface *dst) {
 
 __attribute__((visibility("default")))
 int tg_mod_init(const tg_host *host) {
-    pack_fn fn = (pack_fn)dlsym(RTLD_NEXT, "EwPackColor");
-    fill_fn fill_rect = (fill_fn)dlsym(RTLD_NEXT, "EwFillRectangle");
-    frame_fn load_frame = (frame_fn)dlsym(RTLD_NEXT, "EwBmpLoadFrame");
-    clut_fn load_clut = (clut_fn)dlsym(RTLD_NEXT, "EwBmpLoadClut");
-    update_fn update = (update_fn)dlsym(RTLD_NEXT, "CoreRoot__DoesNeedUpdate");
-    flush_fn flush = (flush_fn)dlsym(RTLD_NEXT, "EwFlushTasks");
-    clean_fn clean = (clean_fn)dlsym(RTLD_NEXT, "EwCleanSurfaceCache");
-    invalidate_fn invalidate = (invalidate_fn)dlsym(RTLD_NEXT, "CoreGroup__InvalidateArea");
+    pack_fn fn = (pack_fn)NEXT("EwPackColor");
+    fill_fn fill_rect = (fill_fn)NEXT("EwFillRectangle");
+    frame_fn load_frame = (frame_fn)NEXT("EwBmpLoadFrame");
+    clut_fn load_clut = (clut_fn)NEXT("EwBmpLoadClut");
+    update_fn update = (update_fn)NEXT("CoreRoot__DoesNeedUpdate");
+    flush_fn flush = (flush_fn)tg_sym("EwFlushTasks");
+    clean_fn clean = (clean_fn)tg_sym("EwCleanSurfaceCache");
+    invalidate_fn invalidate = (invalidate_fn)tg_sym("CoreGroup__InvalidateArea");
     Dl_info info;
-    void *theme = dlsym(RTLD_NEXT, "DuThemeTheme_GetColor");
+    void *theme = tg_sym("DuThemeTheme_GetColor");
     if (!fn || !fill_rect || !load_frame || !load_clut || !update || !flush || !clean ||
         !invalidate || !theme || !dladdr(theme, &info)) {
         TG_LOG(host, TG_ERROR, "stock renderer symbols unavailable");

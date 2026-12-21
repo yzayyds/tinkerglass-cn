@@ -57,6 +57,10 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "tg_realview_wide_contract.h"
+#include "tg_status.h"
+#include "view_state.h"
+
 #define SINK_LIB "libOmxLiveDispSink.so"
 #define PUSH_SYM "duss_hal_display_push_frame"
 #define BLEND_SYM "duss_hal_display_plane_blending_set"
@@ -80,8 +84,9 @@ typedef int (*blend_fn)(void *h, uint8_t plane, struct blend_arg *b);
 static push_fn real_push;
 static crop_fn real_crop;
 static blend_fn real_blend;
-static char g_conf[256], g_log[256];
+static char g_conf[256], g_log[256], g_view_path[280];
 static struct crop_arg g_want;          /* what the file asks for */
+static enum rvw_view g_view;
 static uint32_t g_of_w, g_of_h;         /* the frame size g_want is for; 0: as is */
 static int g_gen;                       /* bumped when it changes */
 static struct {
@@ -92,6 +97,7 @@ static struct {
     long long retry_ms;           /* a rejected crop is tried again from then on */
     uint32_t fw, fh;              /* the frame size, from the frames */
     int have_blend;
+    struct crop_arg applied;
     struct blend_arg blend;       /* the sink's last blending struct, unshifted */
 } g_planes[4];
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
@@ -170,6 +176,25 @@ static void read_conf(void) {
     }
 }
 
+static void read_view(void) {
+    enum rvw_view view = RVW_OFF;
+    char text[160];
+    if (tg_status_read(g_view_path, text, sizeof text) == 0) {
+        tg_status owner;
+        tg_status_parse(text, &owner);
+        if (owner.pid > 1 && tg_status_writer_alive(&owner)) {
+            if (!strcmp(owner.value, "pip")) view = RVW_PIP;
+            else if (!strcmp(owner.value, "full")) view = RVW_FULL;
+        }
+    }
+    pthread_mutex_lock(&g_mu);
+    if (view != g_view) {
+        g_view = view;
+        g_gen++;
+    }
+    pthread_mutex_unlock(&g_mu);
+}
+
 /* Whether the next events of `in` (waited for up to `ms`, -1: no limit) name the file `base`;
  * -1 when the watch is gone. Every file the program and the halves write in the run folder
  * (the log too) wakes this, but only display.conf, renamed into place, is read. */
@@ -183,7 +208,8 @@ static int conf_event(int in, const char *base, int ms) {
     for (char *q = buf; q < buf + n;) {
         const struct inotify_event *e = (const struct inotify_event *)q;
         if (e->mask & IN_IGNORED) return -1;            /* the folder is gone */
-        if ((e->mask & IN_Q_OVERFLOW) || (e->len && !strcmp(e->name, base))) hit = 1;
+        if ((e->mask & IN_Q_OVERFLOW) ||
+            (e->len && (!strcmp(e->name, base) || !strcmp(e->name, TG_REALVIEW_WIDE_VIEW_STATE_FILE)))) hit = 1;
         q += sizeof *e + e->len;
     }
     return hit;
@@ -206,7 +232,10 @@ static void *conf_watch(void *arg) {
     }
     if (in < 0) logf_("no inotify (%s): reading %s once a second", strerror(errno), base);
     for (int changed = 1;;) {
-        if (changed) read_conf();
+        if (changed) {
+            read_conf();
+            read_view();
+        }
         if (!g_hooked) dl_iterate_phdr(hook_cb, &g_hooked);
         if (in < 0) {
             sleep(1);
@@ -238,8 +267,10 @@ static int slot_of(void *h, uint8_t plane) {
 
 /* The wanted crop for plane i's frames. Call with g_mu held. */
 static struct crop_arg crop_for(int i) {
-    struct crop_arg c = g_want;
     uint32_t fw = g_planes[i].fw, fh = g_planes[i].fh;
+    if (!g_planes[i].have_blend || !rvw_matches_view(g_view, fw, fh))
+        return (struct crop_arg){0};
+    struct crop_arg c = g_want;
     if (c.en && g_of_w && g_of_h && fw && fh && (fw != g_of_w || fh != g_of_h)) {
         c.x = (uint32_t)((uint64_t)c.x * fw / g_of_w);
         c.w = (uint32_t)((uint64_t)c.w * fw / g_of_w);
@@ -265,10 +296,10 @@ static int hook_blend(void *h, uint8_t plane, struct blend_arg *arg) {
     int i = slot_of(h, plane);
     struct blend_arg b = *arg;
     if (i >= 0) {
+        if (!g_planes[i].have_blend) g_planes[i].gen = -1;
         g_planes[i].blend = *arg;
         g_planes[i].have_blend = 1;
-        struct crop_arg c = crop_for(i);
-        b = shifted(i, &c);
+        b = shifted(i, &g_planes[i].applied);
     }
     pthread_mutex_unlock(&g_mu);
     return real_blend(h, plane, &b);
@@ -278,41 +309,48 @@ static int hook_push(void *h, uint8_t plane, void *frame) {
     long long t = now_ms();
     pthread_mutex_lock(&g_mu);
     int gen = g_gen;
-    struct crop_arg c = g_want;
+    struct crop_arg c = {0};
     int i = slot_of(h, plane);
-    int apply = 0, resumed = 0, have_blend = 0;
-    struct blend_arg b;
+    int apply = 0, resumed = 0;
+    struct blend_arg b, base;
     if (i >= 0) {
-        uint32_t fw0 = g_planes[i].fw, fh0 = g_planes[i].fh;
         if (frame) {                              /* duss_frame_buffer: width +0x38, height +0x3c */
             g_planes[i].fw = *(const uint32_t *)((const uint8_t *)frame + 0x38);
             g_planes[i].fh = *(const uint32_t *)((const uint8_t *)frame + 0x3c);
         }
-        /* a new frame size (PiP or full screen) needs its own crop */
-        resumed = (g_planes[i].last_ms && t - g_planes[i].last_ms > 150) ||
-                  (frame && c.en && fw0 && (g_planes[i].fw != fw0 || g_planes[i].fh != fh0));
+        /* a pause in frames re-applies the crop; a new frame size (PiP or full screen)
+         * changes crop_for(), which the comparison with `applied` catches */
+        resumed = g_planes[i].last_ms && t - g_planes[i].last_ms > 150;
         c = crop_for(i);
-        apply = (g_planes[i].gen != gen && t >= g_planes[i].retry_ms) || resumed;
-        g_planes[i].gen = gen;
+        if (memcmp(&c, &g_planes[i].applied, sizeof c) || resumed || g_planes[i].gen != gen) {
+            apply = g_planes[i].have_blend && (c.en || g_planes[i].applied.en) &&
+                    (t >= g_planes[i].retry_ms || !c.en);
+        }
         g_planes[i].last_ms = t;
-        have_blend = g_planes[i].have_blend;
+        base = g_planes[i].blend;
         b = shifted(i, &c);
     }
     pthread_mutex_unlock(&g_mu);
     /* Nothing to undo on a plane we never cropped. */
-    if (apply && real_crop && (c.en || gen > 1 || resumed)) {
+    if (apply && real_crop && real_blend) {
         int r = real_crop(h, plane, &c);
         logf_("plane %u%s: crop_set en %u %u,%u %ux%u -> %d", plane, resumed ? " (resumed)" : "", c.en, c.x, c.y,
               c.w, c.h, r);
-        if (r != 0) {                             /* pending again, once a second */
-            pthread_mutex_lock(&g_mu);
-            g_planes[i].gen = -1;
-            g_planes[i].retry_ms = t + 1000;
-            pthread_mutex_unlock(&g_mu);
-        } else if (have_blend && real_blend) {
+        bool crop_set = r == 0;
+        if (crop_set) {
             r = real_blend(h, plane, &b);
             logf_("plane %u: position %d,%d -> %d", plane, b.x, b.y, r);
+            if (r != 0 && c.en) {
+                struct crop_arg off = {0};
+                if (real_crop(h, plane, &off) == 0) c = off;
+                (void)real_blend(h, plane, &base);
+            }
         }
+        pthread_mutex_lock(&g_mu);
+        if (crop_set) g_planes[i].applied = c;
+        g_planes[i].gen = r == 0 ? gen : -1;
+        g_planes[i].retry_ms = r == 0 ? 0 : t + 1000;
+        pthread_mutex_unlock(&g_mu);
     }
     return real_push(h, plane, frame);
 }
@@ -381,7 +419,12 @@ __attribute__((visibility("default"))) int rvw_display_arm(const char *conf) {
         return 0;
     }
     snprintf(g_conf, sizeof g_conf, "%s", conf);
+    const char *base = strrchr(g_conf, '/');
+    if (!base || snprintf(g_view_path, sizeof g_view_path, "%.*s/" TG_REALVIEW_WIDE_VIEW_STATE_FILE,
+                          (int)(base - g_conf), g_conf) >= (int)sizeof g_view_path)
+        return -2;
     read_conf();
+    read_view();
     void *hal = dlopen("libduml_hal.so", RTLD_NOW | RTLD_NOLOAD);
     real_crop = hal ? (crop_fn)dlsym(hal, "duss_hal_display_plane_crop_set") : NULL;
     if (!real_crop) {

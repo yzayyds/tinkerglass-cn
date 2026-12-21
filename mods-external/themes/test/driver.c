@@ -13,6 +13,8 @@ static int fake_dladdr(const void *, Dl_info *);
 #define dladdr fake_dladdr
 #include "../themes.c"
 #undef dlsym
+/* tg_sym keeps what it found: a symbol a case takes away must be looked up again. */
+static void forget_symbols(void) { tg_sym_state.count = 0; }
 #undef dladdr
 
 static const char *choice = "Original";
@@ -75,8 +77,10 @@ static int clut(const bitmap *res, surface *dst) {
     return load_ok;
 }
 
+/* tg_sym.h looks functions we don't wrap up with RTLD_DEFAULT, the wrapped ones with RTLD_NEXT;
+ * on a miss it asks each loaded library, which has none of the UI's functions here. */
 static void *fake_dlsym(void *handle, const char *name) {
-    assert(handle == RTLD_NEXT);
+    if (handle != RTLD_NEXT && handle != RTLD_DEFAULT) return NULL;
     if (missing && !strcmp(missing, name)) return NULL;
     if (!strcmp(name, "EwPackColor")) return (void *)pack;
     if (!strcmp(name, "EwFillRectangle")) return (void *)fill;
@@ -415,11 +419,13 @@ int main(void) {
     assert(warnings == before_warnings + 1);
     write_custom_conf(NULL);
     choice = "Ember";
+    forget_symbols();
     missing = "EwBmpLoadFrame";
     assert(tg_mod_init(&host) == -1);
     const char *live_symbols[] = { "CoreRoot__DoesNeedUpdate", "EwFlushTasks",
                                    "EwCleanSurfaceCache", "CoreGroup__InvalidateArea" };
     for (size_t i = 0; i < sizeof live_symbols / sizeof live_symbols[0]; i++) {
+        forget_symbols();
         missing = live_symbols[i];
         assert(tg_mod_init(&host) == -1);
     }

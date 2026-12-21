@@ -26,6 +26,7 @@
 
 #include "tg.h"
 #include "tg_contract.h"
+#include "view_state.h"
 
 TG_MOD("realview_wide");
 
@@ -123,6 +124,10 @@ static int apply(int changed) {
  * passes this UI no setting changes. On a setting change a failure is only logged. */
 __attribute__((visibility("default"))) int tg_mod_init(const tg_host *host) {
     H = host;
+    if (rvw_view_start(host) < 0) {
+        TG_LOG(H, TG_ERROR, "cannot publish Real View state");
+        return -1;
+    }
     return apply(0);
 }
 

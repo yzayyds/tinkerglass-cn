@@ -248,7 +248,8 @@ int fw_tar_dump(const fw_source *src, int n, const char *dir, const char *file_n
             fw_log("rootfs %s", src[i].mnt);
             snprintf(fs, sizeof fs, "%s", src[i].mnt);
             /* "/" is "."; "/system" is "./system" */
-            snprintf(arc, sizeof arc, ".%s", strcmp(src[i].mnt, "/") ? src[i].mnt : "");
+            if (src[i].arc[0]) snprintf(arc, sizeof arc, "%s", src[i].arc);
+            else snprintf(arc, sizeof arc, ".%s", strcmp(src[i].mnt, "/") ? src[i].mnt : "");
             walk(t, fs, arc, src[i].dev, !stored_by_parent(src, n, i));
         }
         put(t, ZERO, sizeof ZERO);   /* the end: two empty blocks */

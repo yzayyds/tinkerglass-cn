@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Testing guide
+    url: https://github.com/fpvdangy/dji-goggles-3-dangy-ofdm/blob/main/docs/TESTING.md
+    about: How to test and what to send.

@@ -1,0 +1,37 @@
+name: Bug
+description: Something is broken or does not do what the docs say.
+title: "Bug: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: And what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open OpenOFDM, channel R1
+        2. ...
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: OpenOFDM, tinkerglass, goggles firmware
+      placeholder: v0.2.0-experimental, tinkerglass v0.4.0, 01.00.1600
+    validations:
+      required: true
+  - type: input
+    id: engine
+    attributes:
+      label: Engine and changed settings
+      placeholder: DSP 4 antennas, defaults
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: Attach open_ofdm.log (Home → logs → OpenOFDM). Screenshots or a short clip help too.

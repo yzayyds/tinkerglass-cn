@@ -38,7 +38,7 @@ test("manifest validates with live palette config and custom.conf data slot", as
   const { settingsText } = await modImport("host/core/src/plan.ts");
   const manifest = validateManifest(manifestJson);
   assert.equal(manifest.schema, 3);
-  assert.equal(manifest.sdk, "^1.3.0");
+  assert.equal(manifest.sdk, "^1.6.0");
   assert.equal(manifest.requires?.["core.settings"], "^1.5.0");
   assert.equal(manifest.default, false);
   const config = manifest.config!;

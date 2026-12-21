@@ -1,6 +1,9 @@
 # Background (`background`)
 
-Chooses the home screen (idle) background of the goggles: More → tinkerglass → Mods → Background.  Fresh installs show the tinkerglass background.
+Chooses the home screen (idle) background of the goggles: More → tinkerglass → Mods → Background (on the
+Goggles N3 tinkerglass is in the main menu). Fresh installs show the tinkerglass background.
+
+Runs on the Goggles 3 (firmware 01.00.1600) and the Goggles N3 (01.00.0900).
 DJI's screensaver is left as it is: it changes pictures while the goggles are worn but idle.
 
 | Background | What it is |
@@ -35,7 +38,8 @@ status and the notifications.
 
 ## How it works
 
-The stock UI loads `/system/etc/extern_bitmap/background_disconnect.jpg` once when it starts;
+The stock UI loads `/system/etc/extern_bitmap/background_disconnect.jpg`
+(`background_disconnect_bright.jpg` on the Goggles N3) once when it starts;
 its image loader decodes JPEG in hardware. The mod interposes `open`/`openat` in `dji_glasses`
 and serves another file for this name; `/system` is never touched. A preset is served from the
 mod's own files; your picture comes from the app, which converts it to a 1920×1080 JPEG, uploads

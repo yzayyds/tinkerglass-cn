@@ -26,4 +26,29 @@
 #define TG_DUMP_RESERVE_MB 64
 #define TG_DUMP_LOG_ERRORS 50
 
+#define TG_KERNEL_MEM "/dev/mem"
+#define TG_KERNEL_VMCOREINFO "/sys/kernel/vmcoreinfo"
+#define TG_KERNEL_DT "/proc/device-tree"
+#define TG_KERNEL_MEMORY "memory"
+#define TG_KERNEL_RESERVED "reserved-memory"
+#define TG_KERNEL_NOTE_MAX 65536
+#define TG_KERNEL_IMAGE_MAX_MB 32
+#define TG_KERNEL_RANGES_MAX 64
+#define TG_KERNEL_FILE "kernel.bin"
+
+#define TG_DTB_FDT "/sys/firmware/fdt"
+#define TG_DTB_FILE "dtb.bin"
+#define TG_DTB_TREE_FILE "devicetree.tar"
+#define TG_DTB_MAX_MB 8
+#define TG_DTB_ESTIMATE_KB 1024
+
+#define TG_INFO_SHELL "/system/bin/sh"
+#define TG_INFO_FILES_COUNT 26
+#define TG_INFO_FILES { "mount", "getprop", "ps", "dji_glasses", "dev", "df", "free", "lsusb", "id", "uname", "shell", "version", "cmdline", "uptime", "selinux", "partitions", "by-name", "cpuinfo", "meminfo", "modules", "ip-addr", "ip-route", "net-tcp", "net-udp", "logcat", "dmesg" }
+#define TG_INFO_CMDS_COUNT 26
+#define TG_INFO_CMDS { "mount", "getprop", "ps -AZ", "getprop init.svc.dji_glasses; for d in /proc/[0-9]*; do [ \"$(readlink $d/exe 2>/dev/null)\" = /system/bin/dji_glasses ] && { echo $d; readlink $d/exe; tr '\\000' ' ' < $d/cmdline; echo; cat $d/attr/current; echo; }; done", "ls -l /dev", "df -h", "free -h", "lsusb -vvv", "id", "uname -a", "echo $SHELL", "cat /proc/version", "cat /proc/cmdline", "cat /proc/uptime", "getenforce", "cat /proc/partitions", "ls -l /dev/block/by-name", "cat /proc/cpuinfo", "cat /proc/meminfo", "cat /proc/modules", "ip addr", "ip route", "cat /proc/net/tcp", "cat /proc/net/udp", "logcat -d -t 300", "dmesg | tail -n 300" }
+#define TG_INFO_TIMEOUT_S 30
+#define TG_INFO_MAX_MB 16
+#define TG_INFO_ESTIMATE_KB 512
+
 #endif /* TG_FWDUMP_CONTRACT_H */

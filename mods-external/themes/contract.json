@@ -1,5 +1,5 @@
 {
-  "$comment": "Named palettes, straight-alpha AARRGGBB in roles order. Original leaves both renderers unchanged. A palette's key is its name in lower case with _ for other characters. theme_console holds the dark palette of the console where it differs from the one that the DJI menus get (a translucent one: the menus need opaque colors). theme_light holds the light variant of each palette (Dark mode off, console only); theme_style and theme_light_style hold tg_style values in style_fields order for the palettes that change shapes. Stock RGB values exclude external images. Background bitmap offsets are relative to dladdr's image base in libew_gls.so, zv902 1.0.1600. Their interior opacity is normalized to match the console's opaque surfaces while retaining edge coverage.",
+  "$comment": "Named palettes, straight-alpha AARRGGBB in roles order. Original leaves both renderers unchanged. A palette's key is its name in lower case with _ for other characters. theme_console holds the dark palette of the console where it differs from the one that the DJI menus get (a translucent one: the menus need opaque colors). theme_light holds the light variant of each palette (Dark mode off, console only); theme_style and theme_light_style hold tg_style values in style_fields order for the palettes that change shapes. Stock RGB values exclude external images. Background bitmap offsets are relative to dladdr's image base in libew_gls.so, one for each model: zv902 1.0.1600, zv300 1.0.900 (the same resources, DuThemedControlsCommonBackground and DuImageFocusMask). Their interior opacity is normalized to match the console's opaque surfaces while retaining edge coverage.",
   "theme": {
     "names": [
       "Original",
@@ -779,10 +779,10 @@
     ]
   },
   "theme_stock": {
-    "menu_background_offset": 111287296,
+    "menu_background_offset": { "zv902": 111287296, "zv300": 103634760 },
     "menu_background_fill": 4061468440,
     "menu_background_border": 4098049350,
-    "selection_background_offset": 111399824,
+    "selection_background_offset": { "zv902": 111399824, "zv300": 102507584 },
     "selection_background_opacity": 179,
     "selection_fill": 1711276032,
     "clut_entries": 256,

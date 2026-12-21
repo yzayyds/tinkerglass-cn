@@ -1,0 +1,38 @@
+{
+  "$comment": "The DVR Audio mod's own values. docs/mods.md \"A mod's own contract\" in tinkerglass. Every value is the same on every goggles model, so this file needs no per-model values (those come with tinkerglass's Goggles N3 support, #238).",
+  "mic": {
+    "$comment": "ALSA's own paths. The DJI Mic receiver (2ca3:4011) offers 48 kHz, stereo, 24 bits in 3 bytes only. stall_ms: no sound for this long ends a test recording. sd_dir: the folder on the card for the microphone test and recovered recordings (not DCIM, which is DJI's).",
+    "proc_dir": "/proc/asound",
+    "dev_dir": "/dev/snd",
+    "rate": 48000,
+    "seconds": 10,
+    "stall_ms": 2000,
+    "sd_dir": "DVRAUDIO"
+  },
+  "dvr": {
+    "$comment": "Recording beside the DVR. bin: this mod's program, found next to its files (Goggles 3) or as a flat /vendor file (Goggles N3): platform.h. pad_ms: room before the first event, as the DVR's time may begin before we hear of it. min_free_mb: /data is kept this free. Cards are mounted at sd_dir; DJI's files are DCIM/<folder>/DJI_nnnn.MOV, and one recording may be several. name_wait_ms: how long after the stop DJI may take to close its file. length_still_ms: a video's length counts once it has not changed for this long, as the analog mod rewrites its recordings' frame times after the stop (up to 20 s later); length_wait_ms: waited for at most. header_ms: how often the WAV's header is brought up to date, so that a power cut leaves a file that plays. freeze_times: after this many of the DVR's time messages the beginning is fixed.",
+    "bin": "rec",
+    "sd_dir": "/mnt/media_rw/sdcard0",
+    "pad_ms": 2000,
+    "min_free_mb": 100,
+    "retry_ms": 500,
+    "name_wait_ms": 5000,
+    "app_util": "libapp_util.so",
+    "length_still_ms": 2000,
+    "length_wait_ms": 25000,
+    "header_ms": 5000,
+    "freeze_times": 20
+  },
+  "sync": {
+    "$comment": "Lining the sound up with the video. late_ms_*: how much later than its sound a picture is in the video (camera, radio link, recorder), per source: O4 from 12 claps in two recordings on an N3 (2026-12-20) and 6 before; analog from 3 claps in one recording (2026-12-20, to be confirmed). video_extra_ms_*: how much longer a video is than the time from its beginning to the stop, per source: O4 from five recordings (25 to 70 ms); analog from the drift of two recordings of 4 and 5 minutes (80 and 95). speed_min_ms: a shorter recording keeps the receiver's speed, as some 50 ms of uncertainty in its length would change its pitch for nothing. speed_max_ppm: a video whose speed differs more than this from the time it took tells nothing about it. The receiver's own clock (measured 100 ppm fast against the goggles') is measured over at least clock_min_ms of unbroken sound, in clock_blocks parts; clock_max_ppm: a result beyond this is not believed.",
+    "late_ms_o4": 95,
+    "late_ms_analog": 65,
+    "video_extra_ms_o4": 40,
+    "video_extra_ms_analog": 90,
+    "speed_min_ms": 30000,
+    "speed_max_ppm": 50000,
+    "clock_min_ms": 120000,
+    "clock_blocks": 8,
+    "clock_max_ppm": 1000
+  }
+}

@@ -477,6 +477,15 @@ GNU General Public License v3.0. The full text is in
 mods/osd_fonts/LICENSE-GPL3.txt and is installed with the mod.
 
 ===================================================================
+Betaflight OSD font (view/osd_font_bf.h)
+===================================================================
+From betaflight/betaflight-configurator, resources/osd/2/default.mcm, converted
+into a C table by tools/make_osd_font.py.
+https://github.com/betaflight/betaflight-configurator
+
+GNU General Public License v3.0. The full text is in LICENSE-GPL-3.0.txt.
+
+===================================================================
 OpenDJI (mods/analog)
 ===================================================================
 The receive program for the goggles' radio, the way to load it, the sample

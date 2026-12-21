@@ -18,6 +18,7 @@ typedef struct {
     char devname[64];        /* raw: the kernel's name of its block device (dm-0, mmcblk0p12) */
     char node[PATH_MAX];     /* raw: the device node read */
     uint64_t size;           /* raw: the device's size */
+    char arc[PATH_MAX];      /* rootFS: the name in the archive; empty: derived from mnt */
 } fw_source;
 
 /* An output file on the SD card that becomes <name>.000, .001, ... once its filesystem refuses to
@@ -45,6 +46,22 @@ int fw_join(char *out, size_t n, const char *dir, const char *name);   /* "<dir>
 /* raw.c: find the block device of src (0, or -1 with a reason logged) and copy it */
 int fw_raw_resolve(fw_source *src);
 int fw_raw_dump(const fw_source *src, const char *dir, const char *file, uint64_t *done);
+
+/* kernel.c: the physical range of the running kernel's image (0, or -1 with a reason logged), and
+ * a copy of it */
+typedef struct {
+    char release[65];
+    uint64_t start, size;    /* physical address and length of the image */
+} fw_kernel;
+int fw_kernel_plan(fw_kernel *k);
+int fw_kernel_dump(const fw_kernel *k, const char *dir, const char *file, uint64_t *done);
+
+/* dtb.c: the device tree as a flattened blob, else as a tar of its tree; file receives the name written */
+int fw_dtb_dump(const char *dir, uint64_t *done, int *unreadable, char *file, size_t n);
+
+/* info.c: the commands of contract.json's info block, one output file each; *failed counts those that
+ * did not exit 0, index gets one line per file for info.txt */
+int fw_info_dump(const char *dir, uint64_t *done, int *failed, char *index, size_t n);
 
 /* tar.c: every source into one archive; *unreadable counts files that could not be read */
 int fw_tar_dump(const fw_source *src, int n, const char *dir, const char *file, uint64_t *done, int *unreadable);

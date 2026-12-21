@@ -1,5 +1,5 @@
 // The firmware dump program (mods/fwdump/src), built for the host with -DTG_HOST: the SD card
-// checks, the dump folder and its name, the tar of a tree and the raw copy split into parts.
+// checks, the dump folder and its name, the tar of a tree, the raw copy split into parts, the kernel image, the device tree and the runtime info.
 // The goggles' paths are moved into a temporary tree by environment (TG_DUMP_*).
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -65,9 +65,9 @@ function majmin(path: string): string {
   return `${major}:${minor}`;
 }
 
-test("the manifest is valid and has the two buttons", () => {
+test("the manifest is valid and has the five buttons", () => {
   const m = validateManifest(JSON.parse(readFileSync(resolve(HERE, "../mod.json"), "utf8")));
-  assert.deepEqual(m.menu?.map((x) => [x.label, x.args, x.kind]), [["rootFS", ["rootfs"], "action"], ["raw", ["raw"], "action"]]);
+  assert.deepEqual(m.menu?.map((x) => [x.label, x.args, x.kind]), [["rootFS", ["rootfs"], "action"], ["raw", ["raw"], "action"], ["kernel", ["kernel"], "action"], ["dtb", ["dtb"], "action"], ["info", ["info"], "action"]]);
 });
 
 test("a switch per filesystem in the settings, with the program's defaults (contract.json)", () => {
@@ -279,6 +279,145 @@ test("raw without a block device fails and leaves no partial folder", () => {
   assert.equal(r.code, 1);
   assert.equal(status(e).value, "Nothing to dump");
   assert.deepEqual(dumps(e), []);
+});
+
+const KERNEL_AT = 0x200000, KERNEL_SIZE = 0x20000, NOTE_AT = 0x10000;
+
+/** A device tree (64 MiB of RAM from 0, optionally one reserved range), a /dev/mem file holding a
+ * VMCOREINFO note and a kernel image at 2 MiB, and the vmcoreinfo file that points at the note. */
+function fakeKernel(e: Env, opts: { reserved?: [number, number]; release?: string } = {}) {
+  const dt = join(e.root, "dt"), mem = join(e.root, "mem"), info = join(e.root, "vmcoreinfo");
+  const be = (...n: number[]) => { const b = Buffer.alloc(n.length * 4); n.forEach((v, i) => b.writeUInt32BE(v, i * 4)); return b; };
+  mkdirSync(join(dt, "memory"), { recursive: true });
+  mkdirSync(join(dt, "reserved-memory/node@1"), { recursive: true });
+  for (const d of [".", "reserved-memory"]) {
+    writeFileSync(join(dt, d, "#address-cells"), be(2));
+    writeFileSync(join(dt, d, "#size-cells"), be(2));
+  }
+  writeFileSync(join(dt, "memory/reg"), be(0, 0, 0, 64 << 20));
+  const [rs, rl] = opts.reserved ?? [0x3000000, 0x1000];
+  writeFileSync(join(dt, "reserved-memory/node@1/reg"), be(0, rs, 0, rl));
+
+  const voffset = 0xffffff8000000000n;
+  const hex = (v: bigint) => v.toString(16);
+  const release = opts.release ?? execFileSync("uname", ["-r"], { encoding: "utf8" }).trim();
+  const desc = Buffer.from(`OSRELEASE=${release}\nPAGESIZE=4096\nSYMBOL(_stext)=${hex(voffset + BigInt(KERNEL_AT))}\n` +
+    `SYMBOL(swapper_pg_dir)=${hex(voffset + BigInt(KERNEL_AT + KERNEL_SIZE))}\nNUMBER(kimage_voffset)=${hex(voffset)}\n`);
+  const head = Buffer.alloc(24);
+  head.writeUInt32LE(11, 0);
+  head.writeUInt32LE(desc.length, 4);
+  head.write("VMCOREINFO", 12);
+  const note = Buffer.concat([head, desc, Buffer.alloc((4 - (desc.length % 4)) % 4)]);
+  const image = randomBytes(KERNEL_SIZE);
+  const ram = Buffer.alloc(KERNEL_AT + KERNEL_SIZE);
+  note.copy(ram, NOTE_AT);
+  image.copy(ram, KERNEL_AT);
+  writeFileSync(mem, ram);
+  writeFileSync(info, `${NOTE_AT.toString(16)} ${note.length.toString(16)}\n`);
+  return { image, env: { TG_DUMP_DT: dt, TG_DUMP_MEM: mem, TG_DUMP_VMCOREINFO: info } };
+}
+
+test("kernel: the image between _stext and swapper_pg_dir, found through VMCOREINFO", () => {
+  const e = fake();
+  const k = fakeKernel(e);
+  const r = run(e, "kernel", k.env);
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(dumps(e), [`${today()}_kernel`]);
+  const dir = join(e.sd, contract.dump.dir, `${today()}_kernel`);
+  assert.deepEqual(readdirSync(dir).sort(), ["info.txt", contract.kernel.file]);
+  assert.deepEqual(readFileSync(join(dir, contract.kernel.file)), k.image);
+  assert.match(readFileSync(join(dir, "info.txt"), "utf8"), new RegExp(`^kind=kernel\\n[^]*image=0x200000 size=${KERNEL_SIZE}\\n`));
+  assert.equal(status(e).value, "Saved");
+  assert.equal(status(e).tone, "green");
+});
+
+test("kernel: a range that touches reserved memory, or another release, is refused", () => {
+  const cases: [{ reserved?: [number, number]; release?: string }, RegExp][] = [
+    [{ reserved: [KERNEL_AT + 0x1000, 0x1000] }, /overlaps reserved memory/],
+    [{ release: "0.0.0-other" }, /release does not match/],
+  ];
+  for (const [opts, why] of cases) {
+    const e = fake();
+    const r = run(e, "kernel", fakeKernel(e, opts).env);
+    assert.equal(r.code, 1);
+    assert.equal(status(e).value, "Kernel not found");
+    assert.equal(status(e).tone, "red");
+    assert.match(readFileSync(join(e.run, contract.dump.log), "utf8"), why);
+    assert.deepEqual(dumps(e), [], "nothing is left on the card");
+  }
+});
+
+/** A blob as dtc writes it: magic and total size big-endian, then filler up to the size. */
+function fdtBlob(size: number, magic = 0xd00dfeed): Buffer {
+  const b = Buffer.concat([Buffer.alloc(8), randomBytes(size - 8)]);
+  b.writeUInt32BE(magic, 0);
+  b.writeUInt32BE(size, 4);
+  return b;
+}
+
+test("dtb: the flattened blob of /sys/firmware/fdt, without what follows its size", () => {
+  const e = fake();
+  const blob = fdtBlob(5000);
+  writeFileSync(join(e.root, "fdt"), Buffer.concat([blob, Buffer.alloc(100, 7)]));
+  const r = run(e, "dtb", { TG_DUMP_FDT: join(e.root, "fdt") });
+  assert.equal(r.code, 0, r.stderr);
+  const dir = join(e.sd, contract.dump.dir, `${today()}_dtb`);
+  assert.deepEqual(readdirSync(dir).sort(), [contract.dtb.file, "info.txt"].sort());
+  assert.deepEqual(readFileSync(join(dir, contract.dtb.file)), blob);
+  assert.equal(status(e).value, "Saved");
+});
+
+test("dtb: no usable blob (missing, or not a device tree) stores the tree as a tar", () => {
+  const dt = join(TMP, `dt${seq++}`);
+  mkdirSync(join(dt, "memory"), { recursive: true });
+  writeFileSync(join(dt, "model"), "goggles\0");
+  writeFileSync(join(dt, "memory/reg"), Buffer.from([0, 0, 0, 1]));
+  const bad = join(TMP, `bad${seq++}`);
+  writeFileSync(bad, fdtBlob(64, 0xdeadbeef));
+  for (const fdt of [join(TMP, "no-such-fdt"), bad]) {
+    const e = fake();
+    const r = run(e, "dtb", { TG_DUMP_FDT: fdt, TG_DUMP_DT: dt });
+    assert.equal(r.code, 0, r.stderr);
+    const dir = join(e.sd, contract.dump.dir, `${today()}_dtb`);
+    assert.deepEqual(readdirSync(dir).sort(), [contract.dtb.tree_file, "info.txt"].sort());
+    const names = execFileSync("tar", ["-tf", join(dir, contract.dtb.tree_file)], { encoding: "utf8" }).trim().split("\n");
+    assert.ok(names.includes("./model") && names.includes("./memory/reg"), names.join(" "));
+    const out = join(e.root, "out");
+    mkdirSync(out);
+    execFileSync("tar", ["-xf", join(dir, contract.dtb.tree_file), "-C", out]);
+    assert.deepEqual(readFileSync(join(out, "memory/reg")), Buffer.from([0, 0, 0, 1]));
+  }
+});
+
+test("info: one text file per command, and an index of them in info.txt", () => {
+  const e = fake();
+  const files = contract.info.files, cmds = contract.info.cmds;
+  assert.equal(files.length, cmds.length);
+  assert.equal(new Set(files).size, files.length, "every command has a file of its own");
+  const r = run(e, "info", { TG_DUMP_SHELL: "/bin/sh" });
+  assert.equal(r.code, 0, r.stderr);
+  const dir = join(e.sd, contract.dump.dir, `${today()}_info`);
+  assert.deepEqual(readdirSync(dir).sort(), [...files.map((f) => `${f}.txt`), "info.txt"].sort());
+  assert.match(readFileSync(join(dir, "uname.txt"), "utf8"), /^Linux /);
+  assert.equal(readFileSync(join(dir, "shell.txt"), "utf8").trim(), process.env.SHELL ?? "");
+  const index = readFileSync(join(dir, "info.txt"), "utf8");
+  assert.match(index, /^kind=info\n/);
+  assert.match(index, /^uname\.txt exit=0 cmd=uname -a$/m);
+  assert.match(status(e).detail, /^dump\/.*_info, /);
+});
+
+test("info: output goes to the file, stderr included, and a command that fails is counted", () => {
+  const e = fake();
+  const sh = join(e.root, "sh");
+  // a shell that fails every command after printing to both streams
+  writeFileSync(sh, "#!/bin/sh\necho out\necho err >&2\nexit 3\n", { mode: 0o755 });
+  const r = run(e, "info", { TG_DUMP_SHELL: sh });
+  assert.equal(r.code, 0, r.stderr);
+  const dir = join(e.sd, contract.dump.dir, `${today()}_info`);
+  assert.equal(readFileSync(join(dir, "id.txt"), "utf8"), "out\nerr\n");
+  assert.match(readFileSync(join(dir, "info.txt"), "utf8"), /^id\.txt exit=3 cmd=id$/m);
+  assert.equal(status(e).tone, "amber");
+  assert.match(status(e).detail, new RegExp(`, ${contract.info.files.length} command\\(s\\) failed$`));
 });
 
 test("one dump at a time: a second start leaves the running one's status alone", () => {
