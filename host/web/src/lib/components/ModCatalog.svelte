@@ -3,7 +3,7 @@
   import { resolve } from "$app/paths";
   import { app } from "#web/app.svelte.ts";
   import { device, targetPlatform } from "#core/contract.ts";
-  import { requiredIds, type Manifest, type ModMaturity } from "#core/mod/manifest.ts";
+  import { requiredIds, supportsPlatform, type Manifest, type ModMaturity } from "#core/mod/manifest.ts";
   import type { InstalledMod } from "#core/mod/installed.ts";
   import {
     listKnownMods,
@@ -92,6 +92,7 @@
   let trust = $state<TrustRole[]>([]);
   let chineseFilter = $state<"all" | ChineseState>("all");
   let fitFilter = $state<"all" | UserFit>("all");
+  let deviceFilter = $state<"all" | "zv902" | "zv300">("all");
   let sort = $state<"name" | "stars" | "downloads" | "attestations" | "author">(
     "name",
   );
@@ -110,9 +111,20 @@
       sdk,
     ),
   );
+  // The connected app's choices are already limited to its own model. When
+  // browsing without goggles, let the visitor split the catalog by model and
+  // keep each model's versions separate.
+  const activeDevice = $derived(
+    browseAllWhenDisconnected && !firmwareVersion ? deviceFilter : "all",
+  );
+  const deviceChoices = $derived(
+    activeDevice === "all"
+      ? choices
+      : choices.filter((mod) => supportsPlatform(mod.manifest, activeDevice)),
+  );
   const choicesByMod = $derived.by(() => {
     const map = new Map<string, CatalogMod[]>();
-    for (const choice of choices) {
+    for (const choice of deviceChoices) {
       const key = modSelectionKey(choice);
       const list = map.get(key);
       if (list) list.push(choice);
@@ -138,7 +150,7 @@
   );
   const installedVariants = $derived(
     Object.fromEntries(
-      choices
+      deviceChoices
         .filter((mod) => isInstalledRelease(mod, installed))
         .map((mod) => [modSelectionKey(mod), modVariantKey(mod)]),
     ),
@@ -193,7 +205,7 @@
   // one release per repository and mod ID
   const releases = $derived.by(() => {
     if (!loaded || error) return [];
-    const listed = catalogReleases(choices, {
+    const listed = catalogReleases(deviceChoices, {
       ...variants,
       ...installedVariants,
       ...selectedVariants,
@@ -237,7 +249,7 @@
     // These IDs were renamed upstream. Keep them out of the picker even when
     // the user allows untrusted plugins, unless an old copy is installed.
     const superseded = new Set(["clock", "raw_stream_unlocker"]);
-    return [
+    const items: ListedMod[] = [
       // a local checkout of a listed mod is one more version in that mod's dropdown
       ...localMods
         .filter((mod) => {
@@ -281,6 +293,13 @@
         }),
       ),
     ];
+    if (activeDevice === "all") return items;
+    return items.filter((item) => {
+      const manifest = item.kind === "remote" || item.kind === "local"
+        ? item.mod.manifest
+        : item.mod.release?.manifest ?? item.mod.local?.meta.manifest;
+      return !manifest || supportsPlatform(manifest, activeDevice);
+    });
   });
   const previousOf = (mod: KnownMod) => installedBySourceKey.get(modSelectionKey(mod));
   const updatesOf = (mod: KnownMod) => {
@@ -374,6 +393,7 @@
       status.length > 0 ||
       trust.length > 0 ||
       chineseFilter !== "all" ||
+      deviceFilter !== "all" ||
       fitFilter !== "all",
   );
   // a legacy, incompatible or locally-installed mod (without Developer mode) starts out migrating to its marketplace release
@@ -551,6 +571,7 @@
     status = [];
     trust = [];
     chineseFilter = "all";
+    deviceFilter = "all";
     fitFilter = "all";
   }
 
@@ -633,6 +654,16 @@
       { value: "maintainer", label: "Trusted by maintainers" },
     ]}
   />
+  {#if browseAllWhenDisconnected && !firmwareVersion}
+    <label>
+      适用设备
+      <select bind:value={deviceFilter}>
+        <option value="all">全部设备</option>
+        <option value="zv902">大疆 G3</option>
+        <option value="zv300">大疆 N3</option>
+      </select>
+    </label>
+  {/if}
   <label>
     Sort by
     <select bind:value={sort}>

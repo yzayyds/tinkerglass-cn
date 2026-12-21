@@ -29,7 +29,7 @@
 {#if items.length}
 <aside class="zh-guide" aria-label="中文版安装建议">
   <h3>中文版怎么选</h3>
-  <p><strong>汉化状态</strong>看它有没有完成汉化并经过 G3 启动验证；<strong>安装建议</strong>是中文站按普通用户场景给的参考，不是官方评级。</p>
+  <p><strong>汉化状态</strong>看它有没有完成汉化并经过对应设备版本验证；<strong>安装建议</strong>是中文站按普通用户场景给的参考，不是官方评级。</p>
   <dl>
     <dt><span class="tag zh verified">已完成汉化</span></dt>
     <dd>{names(verified)}</dd>
