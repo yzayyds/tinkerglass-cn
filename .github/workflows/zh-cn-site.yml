@@ -33,12 +33,20 @@ jobs:
           node-version: 24
           cache: pnpm
       - name: Bring in the latest upstream UI
+        id: upstream
         run: |
           git config user.name "tinkerglass-cn bot"
           git config user.email "tinkerglass-cn@users.noreply.github.com"
           git remote add upstream https://github.com/tinkerglass-org/tinkerglass.git 2>/dev/null || true
-          git fetch --no-tags upstream main
-          node scripts/i18n/sync-upstream.mjs --merge
+          if git fetch --no-tags upstream main && node scripts/i18n/sync-upstream.mjs --merge; then
+            echo "result=merged" >> "$GITHUB_OUTPUT"
+          else
+            git merge --abort >/dev/null 2>&1 || true
+            echo "result=kept-current" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Upstream sync skipped::Upstream changed files with Chinese customizations. Keeping and deploying the last tested Chinese version until the merge is reconciled."
+            echo "### Upstream sync skipped" >> "$GITHUB_STEP_SUMMARY"
+            echo "Upstream main could not be merged automatically. This run builds and deploys the current tested Chinese branch instead." >> "$GITHUB_STEP_SUMMARY"
+          fi
       - run: pnpm install --frozen-lockfile
       - name: Localization tests
         run: pnpm exec tsx --test host/web/test/zh-cn.test.ts
