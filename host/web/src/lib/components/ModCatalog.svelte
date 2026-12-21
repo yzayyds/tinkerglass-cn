@@ -115,8 +115,11 @@
   // browsing without goggles, let the visitor split the catalog by model and
   // keep each model's versions separate.
   const activeDevice = $derived(
-    browseAllWhenDisconnected && !firmwareVersion ? deviceFilter : "all",
+    firmwareVersion ? (platform === "zv902" || platform === "zv300" ? platform : "all") : deviceFilter,
   );
+  $effect(() => {
+    if (firmwareVersion && (platform === "zv902" || platform === "zv300")) deviceFilter = platform;
+  });
   const deviceChoices = $derived(
     activeDevice === "all"
       ? choices
@@ -571,7 +574,7 @@
     status = [];
     trust = [];
     chineseFilter = "all";
-    deviceFilter = "all";
+    deviceFilter = firmwareVersion && (platform === "zv902" || platform === "zv300") ? platform : "all";
     fitFilter = "all";
   }
 
@@ -654,16 +657,14 @@
       { value: "maintainer", label: "Trusted by maintainers" },
     ]}
   />
-  {#if browseAllWhenDisconnected && !firmwareVersion}
-    <label>
-      适用设备
-      <select bind:value={deviceFilter}>
-        <option value="all">全部设备</option>
-        <option value="zv902">大疆 G3</option>
-        <option value="zv300">大疆 N3</option>
-      </select>
-    </label>
-  {/if}
+  <label>
+    适用设备
+    <select bind:value={deviceFilter}>
+      <option value="all" disabled={!!firmwareVersion}>全部设备</option>
+      <option value="zv902" disabled={!!firmwareVersion && platform !== "zv902"}>大疆 G3</option>
+      <option value="zv300" disabled={!!firmwareVersion && platform !== "zv300"}>大疆 N3</option>
+    </select>
+  </label>
   <label>
     Sort by
     <select bind:value={sort}>

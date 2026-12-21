@@ -36,6 +36,13 @@
   let snapshotLoading = $state(true);
   let snapshotError = $state("");
   const installed = $derived(snapshot?.mods ?? []);
+  const installedPlugins = $derived(installed.filter((mod) => !isCore(mod.id)));
+  const allInstalledDeselected = $derived(
+    installedPlugins.length > 0 &&
+      selectedMods.length === 0 &&
+      selectedLocal.length === 0 &&
+      installedPlugins.every((mod) => remove.includes(mod.id)),
+  );
   const locals = $derived(
     [
       ...localMods.map(({ id, directory }) => ({
@@ -214,6 +221,12 @@
     {#if installed.some(isLegacyMod)}
       <p class="note info">
         部分已安装的插件早于插件市场。页面会为它们选中同一插件的市场版本并迁移过去；取消勾选则改为移除。
+      </p>
+    {/if}
+    {#if allInstalledDeselected}
+      <p class="note warn" role="alert">
+        当前把已安装的插件全部取消了勾选。这只是“将被移除”的预览，尚未真的卸载。
+        <button type="button" onclick={() => location.reload()}>恢复已安装选择</button>
       </p>
     {/if}
     {#if snapshotLoading}<p class="small muted" role="status">
