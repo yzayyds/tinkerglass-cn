@@ -234,6 +234,9 @@
   const available = $derived.by<ListedMod[]>(() => {
     if (!loaded) return [];
     const remote = mergeRepositories(releases, shownRepository);
+    // These IDs were renamed upstream. Keep them out of the picker even when
+    // the user allows untrusted plugins, unless an old copy is installed.
+    const superseded = new Set(["clock", "raw_stream_unlocker"]);
     return [
       // a local checkout of a listed mod is one more version in that mod's dropdown
       ...localMods
@@ -244,7 +247,10 @@
           // catalog. Keep only a localized plugin that is already installed.
           // Keep local-only extras out of the default catalog, but never hide
           // a localized plugin that is already installed on the goggles.
-          return !remoteHasId && installed.some((item) => item.id === mod.id);
+          // Screen Cast 0.4.1 on the official catalog still names the removed
+          // usbvideo build library, so compatibility filtering drops it. Our
+          // bundled 0.4.1 is the compatible build and must stay selectable.
+          return !remoteHasId && (installed.some((item) => item.id === mod.id) || mod.id === "screencast");
         })
         .map((mod): ListedMod => ({ kind: "local", mod })),
       ...(onselectInstalled
@@ -264,7 +270,9 @@
             )
             .map((mod): ListedMod => ({ kind: "installed", mod }))
         : []),
-      ...remote.map(
+      ...remote
+        .filter((mod) => !superseded.has(mod.id) || installed.some((item) => item.id === mod.id))
+        .map(
         (mod): ListedMod => ({
           kind: "remote",
           mod,

@@ -1,16 +1,23 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { app, localModIds, localMods } from "#web/app.svelte.ts";
+  import { localizedDeploy } from "#web/test-bundle.ts";
+  import { isCore } from "#core/mod/manifest.ts";
   import ModCatalog from "#web/components/ModCatalog.svelte";
 
   let localError = $state("");
   const locals = $derived(
-    localMods.map(({ id, directory }) => ({
-      id,
-      directory,
-      manifest: app.bundle?.meta.mods.find((mod) => mod.manifest.id === id)
-        ?.manifest,
-    })),
+    [
+      ...localMods.map(({ id, directory }) => ({
+        id,
+        directory,
+        manifest: app.bundle?.meta.mods.find((mod) => mod.manifest.id === id)
+          ?.manifest,
+      })),
+      ...(localizedDeploy ? (app.bundle?.meta.mods ?? []) : [])
+        .filter((mod) => !isCore(mod.manifest.id))
+        .map((mod) => ({ id: mod.manifest.id, directory: "", manifest: mod.manifest })),
+    ],
   );
 
   async function loadLocalMods() {
@@ -22,7 +29,7 @@
     }
   }
   onMount(() => {
-    if (localModIds.length) void loadLocalMods();
+    if (localModIds.length || localizedDeploy) void loadLocalMods();
   });
 </script>
 
