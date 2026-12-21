@@ -33,7 +33,7 @@
     /** the owner of the repository of an installed mod with this ID that installing this replaces */
     replaces?: string;
     /** an install from before the marketplace or local build: what happens to it */
-    migration?: "migrate" | "remove" | "unlisted" | "local-untrusted";
+    migration?: "migrate" | "remove" | "unlisted" | "local-untrusted" | "incompatible";
     yanked?: string;
     /** a newer release of this installed mod: its version, and whether it is chosen */
     update?: { version: string; chosen: boolean };
@@ -89,6 +89,7 @@
       {migration === "migrate" ? "Will be migrated to this marketplace release"
         : migration === "remove" ? "Will be removed"
         : migration === "local-untrusted" ? "Installed locally — select a marketplace release to replace it, or uncheck to remove it"
+        : migration === "incompatible" ? "Built for another tinkerglass version and not in the marketplace: it will be removed"
         : "Not in the marketplace: unselect it to remove it"}
     </p>
   {/if}

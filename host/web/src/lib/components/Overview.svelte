@@ -13,7 +13,8 @@
   import SystemStats from "./SystemStats.svelte";
   import ModCard from "./ModCard.svelte";
   import Working from "./Working.svelte";
-  import { readInstalledMods, readInstalledModsFrom, type InstalledMods } from "#core/mod/installed.ts";
+  import type { Manifest } from "#core/mod/manifest.ts";
+  import { readInstalledMods, type InstalledMods } from "#core/mod/installed.ts";
   import { formatKb, sdCard, type SystemInfo } from "#core/sysinfo.ts";
   import { IS_DEV } from "#web/site.ts";
   import { localizedDeploy } from "#web/test-bundle.ts";
@@ -24,18 +25,13 @@
   let marketplace = $state<InstalledMods | null>(null);
   let marketplaceError = $state("");
   $effect(() => {
-    const g = app.g, link = app.link, dev = app.dev, dir = installedDir;
+    const g = app.g, dir = installedDir;
     void installedRam;
     marketplace = null;
     marketplaceError = "";
     if (!g || !dir) return;
     let active = true;
-    const read = link ? readInstalledModsFrom(() => g.status(), async (path, limit) => {
-      const bytes = await link.readWhole(path, limit + 1);
-      if (!bytes) throw new Error(`installed file missing: ${path}`);
-      if (bytes.length > limit) throw new Error(`installed file exceeds size limit: ${path}`);
-      return new TextDecoder().decode(bytes);
-    }) : dev ? readInstalledMods(dev) : Promise.reject(new Error("installed metadata is unavailable"));
+    const read = readInstalledMods(g);
     read.then((snapshot) => { if (active) marketplace = snapshot; },
       (error) => { if (active) marketplaceError = error instanceof Error ? error.message : String(error); });
     return () => { active = false; };
@@ -106,8 +102,8 @@
           <h2>{titles[phase]}</h2>
           <p class="muted">
             {#if phase === "lost"}The page lost its connection to the goggles (the cable, the USB port,
-            or another program took them over). The mods keep running on them, and this page picks
-            them up again by itself once they are back.
+            or another program took them over). This page picks them up again by itself once
+            they are back. If the goggles were switched off and on, click Reconnect.
             {:else if phase === "running"}Find them in the goggles' menu{s?.ram ? " until the goggles restart (this is a try)" : app.bootState === "on" ? ", now and after every power-on" : " until you switch the goggles off"}.
             {:else if phase === "starting"}The goggles' menu is restarting with the mods.
             {:else if phase === "paused"}Start at power-on is set to never (<code>tg boot never</code>): no mods start, here or at power-on.
@@ -128,6 +124,12 @@
         {/if}
       </div>
     </div>
+    {#if app.linkBusy}
+      <div class="note warn">
+        <Icon name="alert" />
+        <span>The goggles' USB control link is in use by another tab, browser window or program (eyepiece-pc, a tg command), so this page uses ADB. Close the other one, then <button class="link" onclick={app.reconnect} disabled={!!app.busy}>Reconnect</button>.</span>
+      </div>
+    {/if}
     {#if app.finalCheck && app.progress}<Working slim />{/if}
     <div class="chips">
       <span class="chip" class:warn={!fwOk}><Icon name={fwOk ? "check" : "alert"} size={15} /> Firmware {app.fw?.version ?? "unknown"}{fwOk ? "" : " · untested"}</span>
@@ -183,7 +185,7 @@
       <div class="upd-head">
         <div class="upd-copy">
           <strong>Update available{upd.from !== upd.to ? `: ${upd.from} → ${upd.to}` : ""}</strong>
-          {#if installedMods.length}<span>Review the update and choose a permanent install or a try.</span>{/if}
+          {#if installedMods.length}<span>Review the update{app.backend.ram ? " and choose a permanent install or a try" : " before it is installed"}.</span>{/if}
         </div>
         {#if installedMods.length}
           <button class="primary" onclick={() => update(false)} disabled={!!app.busy}><Icon name="download" size={18} /> Review update</button>
@@ -200,7 +202,7 @@
         <span>Try runs this version until the goggles restart; the installed version comes back afterwards. A persistent update replaces the installed version{app.bootState === "on" ? " and keeps start at power-on" : ""}.</span>
         <div class="row">
           <button class="primary" onclick={() => update(false)} disabled={!!app.busy}><Icon name="download" size={18} /> Update permanently</button>
-          <button onclick={() => update(true)} disabled={!!app.busy}><Icon name="play" size={18} /> Try until restart</button>
+          {#if app.backend.ram}<button onclick={() => update(true)} disabled={!!app.busy}><Icon name="play" size={18} /> Try until restart</button>{/if}
         </div>
       {:else}
         <span>Everything is installed anew, as one piece. Your settings{app.bootState === "on" ? " and start at power-on" : ""} stay as they are.</span>
@@ -225,7 +227,7 @@
         {#if installedMods.length}
           <button class="danger" onclick={() => downgrade(false)} disabled={!!app.busy}><Icon name="download" size={18} /> Review downgrade</button>
         {:else}
-          <button onclick={() => downgrade(true)} disabled={!!app.busy}><Icon name="play" size={18} /> Try until restart</button>
+          {#if app.backend.ram}<button onclick={() => downgrade(true)} disabled={!!app.busy}><Icon name="play" size={18} /> Try until restart</button>{/if}
           <button class="danger" onclick={() => downgrade(false)} disabled={!!app.busy}><Icon name="download" size={18} /> Downgrade permanently</button>
         {/if}
       </div>
@@ -251,7 +253,7 @@
                 <span class="mod-ico"><Icon name={modIcon(m.manifest?.id ?? m.id)} size={18} /></span>
                 <span class="mod-meta">
                   <span class="mod-name">{m.manifest?.name ?? m.id}</span>
-                  <span class="mod-ver muted">{m.version}</span>
+                  <span class="mod-ver muted">{m.version}{marketplace?.mods.find((item) => item.id === m.id)?.incompatible ? " · incompatible" : ""}</span>
                 </span>
                 {#if dirtyMods[m.id]}
                   <span class="unsaved-dot" title="Unsaved changes" aria-label="Unsaved changes"></span>
@@ -291,7 +293,7 @@
             <h3>Developer mode</h3>
             <p class="muted small">A root terminal, the goggles' screen with remote buttons, raw status, experimental mods.</p>
           </div>
-          <label class="switch"><input type="checkbox" role="switch" checked={app.devMode} onchange={(e) => app.setDevMode(e.currentTarget.checked)} /> <span class="small">{app.devMode ? "On" : "Off"}</span></label>
+          <label class="switch"><input type="checkbox" role="switch" checked={app.devMode} disabled={!!app.busy} onchange={(e) => app.setDevMode(e.currentTarget.checked)} /> <span class="small">{app.devMode ? "On" : "Off"}</span></label>
         </div>
       </div>
       {#if app.devMode}<Developer />{/if}

@@ -1,7 +1,6 @@
 import type { FileHandle } from "node:fs/promises";
 import { Readable } from "node:stream";
-import { prerelease, valid } from "semver";
-import { readModRelease } from "../../core/src/mod/release.ts";
+import { isStableTag, readModRelease } from "../../core/src/mod/release.ts";
 import { modImageType } from "../../core/src/mod/manifest.ts";
 import type { ModSource } from "../../core/src/mod/source.ts";
 import { parseAttestationBundle } from "../../core/src/mod/attestation.ts";
@@ -54,11 +53,8 @@ const MAX_YANK_BODY_BYTES = 4096;
 
 interface Ref { host: string; path: string; key: string; url: string; forge: Forge; source: ModSource; }
 
-const stripV = (tag: string) => tag.replace(/^v/, "");
-
 function checkTag(tag: string): string {
-  if (tag.length > 64 || !/^v?\d/.test(tag) || !valid(stripV(tag)) || prerelease(stripV(tag)))
-    throw new ProxyError(400, "invalid release tag");
+  if (!isStableTag(tag)) throw new ProxyError(400, "invalid release tag");
   return tag;
 }
 

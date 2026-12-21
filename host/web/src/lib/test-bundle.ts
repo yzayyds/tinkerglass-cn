@@ -2,7 +2,8 @@
 // bundled all-plugin test installer even when other mods are already installed.
 // The marker lives only in this tab's sessionStorage; ordinary installs keep
 // their marketplace path unchanged.
-export const localizedDeploy = import.meta.env.VITE_TG_LOCALIZED_DEPLOY === "1";
+// Plain Node tests may import this module without Vite's `import.meta.env`.
+export const localizedDeploy = import.meta.env?.VITE_TG_LOCALIZED_DEPLOY === "1";
 
 export function fullBundleTest(): boolean {
   if (localizedDeploy) return true;

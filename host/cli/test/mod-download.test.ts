@@ -301,6 +301,100 @@ test("mod fetch explains missing repository topics in text and JSON", async () =
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+function fakeLinkAdb(
+  dir: string,
+  root: string,
+  sha256: string,
+  opts: { statusFile?: string; files?: Record<string, string> } = {},
+): string {
+  const linkScript = join(dir, "fake-link.ts");
+  const portFile = join(dir, "port");
+  const stateFile = join(dir, "link-state.json");
+  writeFileSync(stateFile, JSON.stringify({ statusFile: opts.statusFile ?? null, files: opts.files ?? {} }));
+  writeFileSync(linkScript, `import { createServer } from "node:net";
+import { readFileSync, writeFileSync } from "node:fs";
+import { frame, FrameReader, PROTOCOL } from ${JSON.stringify(join(root, "host/core/src/link.ts"))};
+import { ClientMessage, Code, ServerMessage, Status, TgdStatus } from ${JSON.stringify(join(root, "host/core/src/gen/tinkerglass-control.ts"))};
+
+const sockName = process.argv[2];
+const state = JSON.parse(readFileSync(${JSON.stringify(stateFile)}, "utf8"));
+const readStatus = () => {
+  if (!state.statusFile) return { installed: false };
+  const s = JSON.parse(readFileSync(state.statusFile, "utf8"));
+  if (Array.isArray(s.mods)) s.mods = s.mods.map((m) => ({ ...m, kind: m.kind === "core" ? 1 : m.kind === "mod" ? 2 : m.kind }));
+  return s;
+};
+const server = createServer((conn) => {
+  const reader = new FrameReader();
+  const send = (msg) => conn.write(frame(ServerMessage.encode(msg).finish()));
+  conn.on("data", (chunk) => {
+    for (const { payload } of reader.push(new Uint8Array(chunk))) {
+      const m = ClientMessage.decode(payload);
+      if (m.body?.$case === "hello") {
+        send({ body: { $case: "welcome", value: { protocol: PROTOCOL, version: "0.5.0" } } });
+      } else if (m.body?.$case === "request") {
+        const req = m.body.value;
+        if (req.body?.$case === "status") {
+          const tgdStatus = { ...TgdStatus.decode(new Uint8Array()), ...readStatus() };
+          send({ body: { $case: "response", value: { id: req.id, code: Code.OK, message: "", body: { $case: "status", value: { ...Status.decode(new Uint8Array()), version: "0.5.0", apps: [], tgdStatus, nowMs: Date.now() } } } } });
+        } else if (req.body?.$case === "readFile") {
+          const { path, offset, length } = req.body.value;
+          const file = state.files[path] ?? Object.entries(state.files).find(([k]) => path.endsWith(k))?.[1];
+          if (!file) {
+            send({ body: { $case: "response", value: { id: req.id, code: Code.OK, message: "", body: { $case: "file", value: { exists: false, size: 0, offset: 0, data: new Uint8Array() } } } } });
+          } else {
+            const bytes = new Uint8Array(readFileSync(file));
+            const start = Number(offset || 0);
+            const slice = bytes.subarray(start, length ? start + Number(length) : undefined);
+            send({ body: { $case: "response", value: { id: req.id, code: Code.OK, message: "", body: { $case: "file", value: { exists: true, size: bytes.length, offset: start, data: slice } } } } });
+          }
+        } else {
+          send({ body: { $case: "response", value: { id: req.id, code: Code.UNKNOWN_REQUEST, message: "unexpected request", body: undefined } } });
+        }
+      }
+    }
+  });
+});
+server.listen(0, "127.0.0.1", () => {
+  const addr = server.address();
+  writeFileSync(${JSON.stringify(portFile)}, String(typeof addr === "object" && addr ? addr.port : 0));
+  process.stdout.write("listening " + sockName + "\\n");
+});
+process.stdin.resume();
+process.stdin.on("end", () => { server.close(); process.exit(0); });
+`);
+  // callers set ANDROID_SERIAL=fake: it forces ADB, so attached goggles' USB link is never tried
+  const adb = join(dir, "adb");
+  writeFileSync(adb, `#!/bin/sh
+case "$1" in
+  version) echo "Android Debug Bridge"; exit 0 ;;
+  devices) printf 'List of devices attached\\nfake device\\n'; exit 0 ;;
+  -s) shift 2 ;;
+esac
+if [ "$1" = forward ]; then
+  if [ "$2" = --remove ]; then exit 0; fi
+  cat ${JSON.stringify(portFile)}
+  echo ""
+  exit 0
+fi
+if [ "$1" = shell ]; then
+  if [ "$2" = "-T" ]; then
+    sock=$(printf '%s' "$3" | sed -n 's/.*--socket \\([^ ]*\\).*/\\1/p')
+    exec ${JSON.stringify(process.execPath)} ${JSON.stringify(linkScript)} "$sock"
+  fi
+  case "$2" in
+    "getprop ro.dji.build.version"*) printf '10.00.67.17\\n__tg_rc=0\\n'; exit 0 ;;
+    "getprop ro.product."*) printf '\\n__tg_rc=0\\n'; exit 0 ;;
+    *"sha256sum"*) printf '${sha256}  /bin\\n__tg_rc=0\\n'; exit 0 ;;
+  esac
+fi
+echo 'unexpected device command' >&2
+exit 1
+`);
+  chmodSync(adb, 0o755);
+  return adb;
+}
+
 test("mod fetch uses environment credentials and validates the release archive", { skip: process.platform === "win32" }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "tg-mod-fetch-cli-"));
   try {
@@ -344,31 +438,15 @@ test("mod fetch uses environment credentials and validates the release archive",
       { path: device.files.usbd, mode: "0755" as const, label: "exec" as const },
       { path: device.files.loader, mode: "0644" as const, label: "lib" as const },
       { path: device.files.boot_rc, mode: "0644" as const, label: "file" as const },
+      { path: device.files.link, mode: "0755" as const, label: "exec" as const },
     ].map((entry) => ({ ...entry, size: data.length, sha256 }));
     const bundle = join(dir, "platform.zip");
     writeFileSync(bundle, writeBundle({ schema: BUNDLE_SCHEMA, name: "tinkerglass", version: "0.1.1", sdk: device.sdk,
       runtime: { files: entries }, mods: [] }, new Map(entries.map((entry) => [entry.path, data]))));
-    const adb = join(dir, "adb");
-    writeFileSync(adb, `#!/bin/sh
-case "$1" in
-  version) echo "Android Debug Bridge"; exit 0 ;;
-  devices) printf 'List of devices attached\\nfake device\\n'; exit 0 ;;
-  -s) shift 2 ;;
-esac
-if [ "$1" = shell ]; then
-  case "$2" in
-    "getprop ro.dji.build.version"*) printf '10.00.67.17\\n__tg_rc=0\\n'; exit 0 ;;
-    "getenforce"*) printf 'Permissive\\n__tg_rc=0\\n'; exit 0 ;;
-    "if [ -x "*) printf 'TG_NO_TGD\\n__tg_rc=0\\n'; exit 0 ;;
-  esac
-fi
-echo 'unexpected device command' >&2
-exit 1
-`);
-    chmodSync(adb, 0o755);
+    const adb = fakeLinkAdb(dir, root, sha256);
     const preview = execFileSync(process.execPath, [
       join(root, "host/cli/src/main.ts"), "mod", "plan", `--bundle=${bundle}`, mod.source.url, "--allow-untrusted", "--json",
-    ], { cwd: root, env: { ...env, ADB: adb }, encoding: "utf8" });
+    ], { cwd: root, env: { ...env, ADB: adb, ANDROID_SERIAL: "fake" }, encoding: "utf8" });
     const plan = JSON.parse(preview) as { ok: boolean; changes: { to: { identity: { sha256: string } } }[] };
     assert.equal(plan.ok, true);
     assert.equal(plan.changes[0].to.identity.sha256, mod.digest);
@@ -394,34 +472,18 @@ test("mod plan previews a downloaded release against a read-only fake device", {
       { path: device.files.usbd, mode: "0755" as const, label: "exec" as const },
       { path: device.files.loader, mode: "0644" as const, label: "lib" as const },
       { path: device.files.boot_rc, mode: "0644" as const, label: "file" as const },
+      { path: device.files.link, mode: "0755" as const, label: "exec" as const },
     ].map((entry) => ({ ...entry, size: data.length, sha256 }));
     const bundle = join(dir, "platform.zip");
     writeFileSync(bundle, writeBundle({
       schema: BUNDLE_SCHEMA, name: "tinkerglass", version: "0.1.1", sdk: device.sdk,
       runtime: { files: entries }, mods: [],
     }, new Map(entries.map((entry) => [entry.path, data]))));
-    const adb = join(dir, "adb");
-    writeFileSync(adb, `#!/bin/sh
-case "$1" in
-  version) echo "Android Debug Bridge"; exit 0 ;;
-  devices) printf 'List of devices attached\\nfake device\\n'; exit 0 ;;
-  -s) shift 2 ;;
-esac
-if [ "$1" = shell ]; then
-  case "$2" in
-    "getprop ro.dji.build.version"*) printf '10.00.67.17\\n__tg_rc=0\\n'; exit 0 ;;
-    "getenforce"*) printf 'Permissive\\n__tg_rc=0\\n'; exit 0 ;;
-    "if [ -x "*) printf 'TG_NO_TGD\\n__tg_rc=0\\n'; exit 0 ;;
-  esac
-fi
-echo 'unexpected device command' >&2
-exit 1
-`);
-    chmodSync(adb, 0o755);
     const root = fileURLToPath(new URL("../../..", import.meta.url));
+    const adb = fakeLinkAdb(dir, root, sha256);
     const stdout = execFileSync(process.execPath, [
       join(root, "host/cli/src/main.ts"), "mod", "plan", `--bundle=${bundle}`, mod.source.url, "--allow-untrusted", "--json",
-    ], { cwd: root, env: { ...env, ADB: adb }, encoding: "utf8" });
+    ], { cwd: root, env: { ...env, ADB: adb, ANDROID_SERIAL: "fake" }, encoding: "utf8" });
     const result = JSON.parse(stdout) as { ok: boolean; preview: boolean; confirm: string; changes: { action: string; to: { identity: { sha256: string } } }[] };
     assert.equal(result.ok, true);
     assert.equal(result.preview, true);
@@ -432,24 +494,24 @@ exit 1
       join(root, "host/cli/src/main.ts"), "mod", "plan", `--bundle=${bundle}`, mod.source.url,
       "--mod-proxy=https://proxy.example", "--allow-untrusted", "--id=alpha",
       `--tag=${mod.tag}`, `--sha256=${mod.digest}`, "--json",
-    ], { cwd: root, env: { ...fakeVariantProxy(dir, mod), ADB: adb }, encoding: "utf8" }));
+    ], { cwd: root, env: { ...fakeVariantProxy(dir, mod), ADB: adb, ANDROID_SERIAL: "fake" }, encoding: "utf8" }));
     assert.equal(selected.changes[0].to.identity.sha256, mod.digest);
     const localPath = join(dir, "mod.zip");
     writeFileSync(localPath, mod.archive);
     const localArgs = [join(root, "host/cli/src/main.ts"), "mod", "plan", `--bundle=${bundle}`, localPath, "--json"];
     const local = JSON.parse(execFileSync(process.execPath, localArgs,
-      { cwd: root, env: { ...env, ADB: adb }, encoding: "utf8" }));
+      { cwd: root, env: { ...env, ADB: adb, ANDROID_SERIAL: "fake" }, encoding: "utf8" }));
     assert.equal(local.changes[0].to.localSha256, mod.digest);
     assert.equal(local.changes[0].to.identity, null);
     const temporary = JSON.parse(execFileSync(process.execPath, [...localArgs, "--temporary"],
-      { cwd: root, env: { ...env, ADB: adb }, encoding: "utf8" }));
+      { cwd: root, env: { ...env, ADB: adb, ANDROID_SERIAL: "fake" }, encoding: "utf8" }));
     assert.equal(temporary.temporary, true);
     assert.equal(temporary.bootStart, false);
     assert.notEqual(temporary.confirm, local.confirm);
     const wrongTarget = spawnSync(process.execPath, [
       join(root, "host/cli/src/main.ts"), "mod", "apply", `--bundle=${bundle}`, "--allow-untrusted", localPath,
       "--temporary", `--confirm=${local.confirm}`, "--json",
-    ], { cwd: root, env: { ...env, ADB: adb }, encoding: "utf8" });
+    ], { cwd: root, env: { ...env, ADB: adb, ANDROID_SERIAL: "fake" }, encoding: "utf8" });
     assert.equal(wrongTarget.status, 1);
     assert.match(JSON.parse(wrongTarget.stdout).error, /confirmation does not match/);
     const changedArchive = await release("owner", "1.1.0", 2);
@@ -457,24 +519,24 @@ exit 1
     const stale = spawnSync(process.execPath, [
       join(root, "host/cli/src/main.ts"), "mod", "apply", `--bundle=${bundle}`, "--allow-untrusted", localPath,
       `--confirm=${local.confirm}`, "--json",
-    ], { cwd: root, env: { ...env, ADB: adb }, encoding: "utf8" });
+    ], { cwd: root, env: { ...env, ADB: adb, ANDROID_SERIAL: "fake" }, encoding: "utf8" });
     assert.equal(stale.status, 1);
     assert.match(JSON.parse(stale.stdout).error, /confirmation does not match/);
     const denied = spawnSync(process.execPath, [
       join(root, "host/cli/src/main.ts"), "mod", "apply", `--bundle=${bundle}`, "--allow-untrusted", mod.source.url,
       `--confirm=${"0".repeat(64)}`, "--json",
-    ], { cwd: root, env: { ...env, ADB: adb }, encoding: "utf8" });
+    ], { cwd: root, env: { ...env, ADB: adb, ANDROID_SERIAL: "fake" }, encoding: "utf8" });
     assert.equal(denied.status, 1);
     assert.match(JSON.parse(denied.stdout).error, /confirmation does not match/);
     const cannotAsk = spawnSync(process.execPath, [
       join(root, "host/cli/src/main.ts"), "mod", "apply", `--bundle=${bundle}`, "--allow-untrusted", mod.source.url, "--json",
-    ], { cwd: root, env: { ...env, ADB: adb }, encoding: "utf8", input: "y\n" });
+    ], { cwd: root, env: { ...env, ADB: adb, ANDROID_SERIAL: "fake" }, encoding: "utf8", input: "y\n" });
     assert.equal(cannotAsk.status, 1);
     assert.match(JSON.parse(cannotAsk.stdout).error, /needs --confirm=<hash>.*or --yes/);
     const both = spawnSync(process.execPath, [
       join(root, "host/cli/src/main.ts"), "mod", "apply", `--bundle=${bundle}`, "--allow-untrusted", mod.source.url,
       `--confirm=${"0".repeat(64)}`, "--yes", "--json",
-    ], { cwd: root, env: { ...env, ADB: adb }, encoding: "utf8" });
+    ], { cwd: root, env: { ...env, ADB: adb, ANDROID_SERIAL: "fake" }, encoding: "utf8" });
     assert.match(JSON.parse(both.stdout).error, /cannot be combined/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
@@ -492,6 +554,7 @@ test("mod plan --updates previews installed source's update without device write
       { path: device.files.usbd, mode: "0755" as const, label: "exec" as const },
       { path: device.files.loader, mode: "0644" as const, label: "lib" as const },
       { path: device.files.boot_rc, mode: "0644" as const, label: "file" as const },
+      { path: device.files.link, mode: "0755" as const, label: "exec" as const },
     ].map((entry) => ({ ...entry, size: data.length, sha256 }));
     const bundle = join(dir, "platform.zip");
     const zip = writeBundle({ schema: BUNDLE_SCHEMA, name: "tinkerglass", version: "0.1.1", sdk: device.sdk,
@@ -499,36 +562,26 @@ test("mod plan --updates previews installed source's update without device write
     writeFileSync(bundle, zip);
     const composed = await composeMods(await readBundle(zip, "local"), [installed]);
     const plan = await makePlan(composed, { mods: ["alpha"], bootStart: false }, null);
-    writeFileSync(join(dir, "index"), plan.index);
-    writeFileSync(join(dir, "release.json"), plan.files.find((file) => file.path === "mods/alpha/release.json")!.data);
-    writeFileSync(join(dir, "status.json"), JSON.stringify({
+    const indexPath = join(dir, "index");
+    const releasePath = join(dir, "release.json");
+    writeFileSync(indexPath, plan.index);
+    writeFileSync(releasePath, plan.files.find((file) => file.path === "mods/alpha/release.json")!.data);
+    const root = fileURLToPath(new URL("../../..", import.meta.url));
+    const vendorDir = `${device.paths.vendor_root}/${plan.dir}`;
+    const statusFile = join(dir, "status.json");
+    writeFileSync(statusFile, JSON.stringify({
       ok: true, installed: true, dir: plan.dir, version: plan.version,
       mods: [{ id: "alpha", version: "1.0.0", kind: "mod" }],
     }));
-    const adb = join(dir, "adb");
-    writeFileSync(adb, `#!/bin/sh
-case "$1" in
-  version) echo "Android Debug Bridge"; exit 0 ;;
-  devices) printf 'List of devices attached\\nfake device\\n'; exit 0 ;;
-  -s) shift 2 ;;
-esac
-if [ "$1" = shell ]; then
-  case "$2" in
-    "getprop ro.dji.build.version"*) printf '10.00.67.17\\n__tg_rc=0\\n'; exit 0 ;;
-    "getenforce"*) printf 'Permissive\\n__tg_rc=0\\n'; exit 0 ;;
-    "if [ -x "*) cat "$FAKE_STATUS"; printf '__tg_rc=0\\n'; exit 0 ;;
-    "head -c "*"/index"*) cat "$FAKE_INDEX"; printf '__tg_rc=0\\n'; exit 0 ;;
-    "head -c "*"/mods/alpha/release.json"*) cat "$FAKE_RELEASE"; printf '__tg_rc=0\\n'; exit 0 ;;
-  esac
-fi
-echo 'unexpected device command' >&2
-exit 1
-`);
-    chmodSync(adb, 0o755);
-    const root = fileURLToPath(new URL("../../..", import.meta.url));
+    const adb = fakeLinkAdb(dir, root, sha256, {
+      statusFile,
+      files: {
+        "/index": indexPath,
+        "/mods/alpha/release.json": releasePath,
+      },
+    });
     const command = join(root, "host/cli/src/main.ts");
-    const env = { ...ghEnv, ADB: adb, FAKE_INDEX: join(dir, "index"),
-      FAKE_RELEASE: join(dir, "release.json"), FAKE_STATUS: join(dir, "status.json") };
+    const env = { ...ghEnv, ADB: adb, ANDROID_SERIAL: "fake" };
     const stdout = execFileSync(process.execPath, [
       command, "mod", "plan", `--bundle=${bundle}`, "--updates", "--allow-untrusted", "--json",
     ], { cwd: root, env, encoding: "utf8" });

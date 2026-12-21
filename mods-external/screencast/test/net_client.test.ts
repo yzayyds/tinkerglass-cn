@@ -77,8 +77,8 @@ function options(pipe: Pipe, frames: Frame[], want = 0): CastOptions & { enough:
   const enough = new Promise<void>((ok) => { resolve = ok; });
   if (want === 0) resolve();
   return {
-    pipe, role: 3, client: "test", health: new Health(false), want: { format: "h264" }, enough,
-    control: { launch: async () => { throw new Error("a pipe session must not launch the bridge"); } } as unknown as CastOptions["control"],
+    pipe, health: new Health(false), want: { format: "h264" }, enough,
+    link: { launch: async () => { throw new Error("a pipe session must not launch the bridge"); } } as unknown as CastOptions["link"],
     onFrame: (d, _i, _p, au) => { frames.push({ key: !!au?.key, size: d.length }); if (frames.length >= want) resolve(); },
   };
 }
@@ -161,8 +161,8 @@ test("a bridge refusing in network mode fails the start with its reason", async 
   assert.ok(pipe.closed);
 });
 
-test("startCast needs a USB device or a pipe", async () => {
-  await assert.rejects(startCast({ ...options(fakeBridge(() => [], 8), []), pipe: undefined }), /USB device or a pipe/);
+test("startCast needs a link or a pipe", async () => {
+  await assert.rejects(startCast({ ...options(fakeBridge(() => [], 8), []), pipe: undefined, link: undefined }), /a link or a pipe/);
 });
 
 test("CLI/manifest port defaults match the device listeners", () => {

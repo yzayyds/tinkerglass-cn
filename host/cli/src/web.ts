@@ -13,13 +13,16 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, join, normalize, relative, sep } from "node:path";
 import { promisify } from "node:util";
-import { readBundle } from "../../core/src/bundle.ts";
+import { bundleFileName, readBundle } from "../../core/src/bundle.ts";
+import { device, KNOWN_PLATFORMS, platformName, targetPlatform } from "../../core/src/contract.ts";
 import proxyContract from "../../../contract/mod-proxy.json" with { type: "json" };
 import { isCore } from "../../core/src/mod/manifest.ts";
 import { build, findNdk, localBuildModDirs, selectBuildMods } from "./build.ts";
+import { headCiBundle } from "./ci.ts";
 import { watchLocalMods } from "./local-watch.ts";
 import { proxyOptions } from "./proxy-options.ts";
-import { ROOT, register, type Args } from "./registry.ts";
+import { embeddedSite } from "./packaged.ts";
+import { ghRepo, INSTALLED, packageVersion, requireCheckout, ROOT, register, type Args } from "./registry.ts";
 
 const WEB = join(ROOT, "host/web");
 
@@ -38,7 +41,7 @@ export function launchVite(env: NodeJS.ProcessEnv): ChildProcess {
   return spawn(process.execPath, [vite, "dev", "--open", "/app/"], { cwd: WEB, env, stdio: "inherit" });
 }
 
-async function serveLocalMods(dirs: string[], env: NodeJS.ProcessEnv, out: (s: string) => void, experimental: boolean): Promise<number> {
+async function serveLocalMods(dirs: string[], env: NodeJS.ProcessEnv, out: (s: string) => void, experimental: boolean, platform: string): Promise<number> {
   const updateLocalIds = () => {
     const mods = selectedLocalMods(ROOT);
     env.VITE_TG_LOCAL_MODS = JSON.stringify(mods.map(({ manifest, directory }) => ({ id: manifest.id, directory })));
@@ -47,9 +50,10 @@ async function serveLocalMods(dirs: string[], env: NodeJS.ProcessEnv, out: (s: s
   updateLocalIds();
   const tmp = mkdtempSync(join(tmpdir(), "tg-local-mods-"));
   env.TG_LIVE_BUNDLE_DIR = tmp;
+  env.TG_PLATFORM = platform;   // for the rebuilds
   writeFileSync(join(tmp, "changed"), "initial");
   writeFileSync(join(tmp, "ready"), "initial");
-  copyFileSync(join(WEB, "static/bundle/tinkerglass.zip"), join(tmp, "bundle.zip"));
+  copyFileSync(join(WEB, "static/bundle", bundleFileName(platform)), join(tmp, "bundle.zip"));
   const controller = new AbortController();
   const vite = join(ROOT, "node_modules/vite/bin/vite.js");
   let stopping = false, restarting = false;
@@ -70,7 +74,7 @@ async function serveLocalMods(dirs: string[], env: NodeJS.ProcessEnv, out: (s: s
         out("local mod changed; rebuilding…");
         try {
           const { stdout } = await promisify(execFile)(process.execPath, [
-            ...process.execArgv, join(ROOT, "host/cli/src/main.ts"), "dev", "build", "--json", `--out=${tmp}`,
+            join(ROOT, "bin/tg.js"), "dev", "build", "--json", `--out=${tmp}`,
             ...(experimental ? ["--experimental"] : []),
           ], { cwd: ROOT, env, signal: controller.signal, maxBuffer: 2 * 1024 * 1024 });
           const result = JSON.parse(stdout.trim().split("\n").at(-1) ?? "") as { ok?: boolean; zip?: string; error?: string };
@@ -90,7 +94,7 @@ async function serveLocalMods(dirs: string[], env: NodeJS.ProcessEnv, out: (s: s
             await exited;
           }
           if (stopping) return;
-          copyFileSync(join(ROOT, result.zip), join(WEB, "static/bundle/tinkerglass.zip"));
+          copyFileSync(join(ROOT, result.zip), join(WEB, "static/bundle", bundleFileName(platform)));
           copyFileSync(join(ROOT, result.zip), join(tmp, "bundle.zip"));
           writeFileSync(join(tmp, "ready"), revision);
           child = spawn(process.execPath, [vite, "dev"], { cwd: WEB, env, stdio: "inherit" });
@@ -139,17 +143,20 @@ async function serveLocalMods(dirs: string[], env: NodeJS.ProcessEnv, out: (s: s
   }
 }
 
-/** Download the "bundle" artifact of the successful CI run for a commit. */
-export function ciBundle(sha: string, repo: string[] = []): string {
-  const runs = JSON.parse(execFileSync("gh", ["run", "list", ...repo, "--commit", sha, "--workflow", "ci.yml",
-    "--json", "databaseId,conclusion"]).toString()) as { databaseId: number; conclusion: string }[];
-  const run = runs.find((r) => r.conclusion === "success");
-  if (!run) throw new Error(`no successful CI run for ${sha.slice(0, 8)}`);
-  const dir = mkdtempSync(join(tmpdir(), "tg-ci-"));
-  execFileSync("gh", ["run", "download", String(run.databaseId), ...repo, "-n", "bundle", "-D", dir]);
-  const zip = readdirSync(dir).find((f) => f.endsWith(".zip"));
-  if (!zip) throw new Error("the CI run has no bundle artifact");
-  return join(dir, zip);
+/** Put the bundles into the site, each under its platform's name, instead of those there. */
+async function placeBundles(zips: string[], coreOnly: boolean, allowLocalized = false): Promise<void> {
+  const dir = join(WEB, "static/bundle"), files = new Map<string, Uint8Array>();
+  for (const zip of zips) {
+    const data = new Uint8Array(readFileSync(zip)), bundle = await readBundle(data, "local");
+    if (coreOnly && !allowLocalized && bundle.meta.mods.some(({ manifest }) => !isCore(manifest.id)))
+      throw new Error("static sites require a core-only bundle; build one with tg dev build --core-only");
+    const name = bundleFileName(bundle.meta.platform ?? device.platform);
+    if (files.has(name)) throw new Error(`two bundles for ${bundle.meta.platform ?? device.platform}`);
+    files.set(name, data);
+  }
+  mkdirSync(dir, { recursive: true });
+  for (const f of readdirSync(dir)) if (/^tinkerglass(-\w+)?\.zip$/.test(f)) rmSync(join(dir, f));
+  for (const [name, data] of files) writeFileSync(join(dir, name), data);
 }
 
 /** Download an artifact of the newest successful CI run of a PR into a temp dir. */
@@ -176,7 +183,9 @@ const TYPES: Record<string, string> = {
 export function staticServer(dir: string) {
   const root = normalize(dir + sep);
   return createServer((req, res) => {
-    const url = decodeURIComponent((req.url ?? "/").split("?")[0]);
+    let url: string;
+    try { url = decodeURIComponent((req.url ?? "/").split("?")[0]); }
+    catch { res.writeHead(400).end("bad request"); return; }
     let p = normalize(join(root, url));
     if (!p.startsWith(root)) { res.writeHead(403).end(); return; }
     if (existsSync(p) && statSync(p).isDirectory()) p = join(p, "index.html");
@@ -188,10 +197,12 @@ export function staticServer(dir: string) {
   });
 }
 
-function serveStatic(dir: string, port: number): Promise<number> {
+/** Serves `dir` until Ctrl-C; `ready` runs once the port is bound, and a failure to bind (port taken) rejects. */
+export function serveStatic(dir: string, port: number, ready: () => void): Promise<number> {
   const server = staticServer(dir);
-  return new Promise((resolve) => {
-    server.listen(port, "127.0.0.1");
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(port, "127.0.0.1", ready);
     process.on("SIGINT", () => { server.close(); resolve(0); });
   });
 }
@@ -214,10 +225,22 @@ export function setProxyEnv(a: Args, env: NodeJS.ProcessEnv) {
 }
 
 register("web", {
-  summary: "start the web app with this tree's mods (--build: static site; --pr=<n>: a pull request's CI site, local); the app uses the public mod proxy, or with --local-proxy one the dev server runs",
-  usage: "tg web [--bundle=zip] [--build] [--allow-localized-bundle] [--base=/path] [--experimental] [--pr=<n> [--repo=owner/name]] [--local-proxy [--proxy-port=8787] [--proxy-dir=<dir>] [--proxy-config=<file>]]",
+  summary: "start the web app with this tree's mods (an installed copy, without a checkout: the site it carries; --build: static site; --pr=<n>: a pull request's CI site, local; --platform=zv902,zv300: with a build for each of these goggles); the app uses the public mod proxy, or with --local-proxy one the dev server runs",
+  usage: "tg web [--bundle=zip[,zip]|--platform=<id,...>] [--build] [--allow-localized-bundle] [--base=/path] [--experimental] [--pr=<n> [--repo=owner/name]] [--port=<n>] [--local-proxy [--proxy-port=8787] [--proxy-dir=<dir>] [--proxy-config=<file>]]",
   run: async (a, out) => {
     let env = { ...process.env };
+    if (INSTALLED && !a.flags.has("pr")) {
+      const needs = ["build", "bundle", "platform", "base", "experimental", "local-proxy"].find((k) => a.flags.has(k));
+      if (needs) requireCheckout(`tg web --${needs}`);
+      // the site of this package's version, as released; 5199 is also the port of the release zip's own server
+      const given = a.flags.get("port");
+      const port = given === undefined ? 5199 : typeof given === "string" && /^\d+$/.test(given) ? Number(given) : NaN;
+      if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("--port needs a port number");
+      const site = embeddedSite(ROOT);
+      if (!existsSync(join(site, "index.html"))) throw new Error(`this tinkerglass package has no site (${site}): reinstall it with npm i -g tinkerglass`);
+      const url = `http://localhost:${port}/app/`, version = packageVersion();
+      return await serveStatic(site, port, () => out(`tinkerglass ${version} at ${url} ; Ctrl-C to stop`, { ok: true, url, version }));
+    }
     setProxyEnv(a, env);
     const staticBuild = a.flags.has("build");
     const modsRoot = join(ROOT, "mods-external");
@@ -229,32 +252,29 @@ register("web", {
     const pr = typeof a.flags.get("pr") === "string" ? String(a.flags.get("pr")) : "";
     if (pr) {
       if (!/^\d+$/.test(pr)) throw new Error("usage: tg web --pr=<number>");
-      const repo = typeof a.flags.get("repo") === "string" ? ["-R", String(a.flags.get("repo"))] : [];
+      const repo = ghRepo(a);
       out(`downloading the site CI built for PR #${pr}…`);
       const { dir, sha } = prArtifact(pr, "site", repo);
       const port = 20000 + (Number(pr) % 10000);
-      out(`PR #${pr} (${sha.slice(0, 8)}) at http://localhost:${port}/app/ — its own origin; Ctrl-C to stop`,
+      const ready = () => out(`PR #${pr} (${sha.slice(0, 8)}) at http://localhost:${port}/app/ — its own origin; Ctrl-C to stop`,
         { ok: true, url: `http://localhost:${port}/app/`, sha });
-      try { return await serveStatic(dir, port); } finally { rmSync(dir, { recursive: true, force: true }); }
+      try { return await serveStatic(dir, port, ready); } finally { rmSync(dir, { recursive: true, force: true }); }
     }
-    let zip = typeof a.flags.get("bundle") === "string" ? String(a.flags.get("bundle")) : "";
-    if (!zip) {
+    const list = (flag: string) => typeof a.flags.get(flag) === "string" ? String(a.flags.get(flag)).split(",").filter(Boolean) : [];
+    const zips = list("bundle"), platforms = list("platform");
+    if (zips.length && platforms.length) throw new Error("--platform builds the bundles, --bundle names built ones: use one of them");
+    if (!platforms.length) platforms.push(targetPlatform());
+    for (const id of platforms) if (!KNOWN_PLATFORMS.includes(id)) throw new Error(`unknown platform ${id}; known: ${KNOWN_PLATFORMS.join(", ")}`);
+    if (!zips.length) {
       if (ndk) {
         out("building the mods…");
-        zip = join(ROOT, (await build(ROOT, { coreOnly: staticBuild, experimental: a.flags.has("experimental"), log: a.json ? undefined : (s) => out(`  ${s}`) })).zip);
+        for (const platform of platforms) zips.push(join(ROOT, (await build(ROOT, { platform, coreOnly: staticBuild, experimental: a.flags.has("experimental"), log: a.json ? undefined : (s) => out(`  ${s}`) })).zip));
       } else {
-        const sha = execFileSync("git", ["-C", ROOT, "rev-parse", "HEAD"]).toString().trim();
-        out(`no Android NDK: using the CI bundle of ${sha.slice(0, 8)}…`);
-        zip = ciBundle(sha);
+        out("no Android NDK: using the CI bundle of this commit…");
+        for (const platform of platforms) zips.push(headCiBundle(ROOT, undefined, platform).zip);
       }
     }
-    if (staticBuild) {
-      const bundle = await readBundle(new Uint8Array(readFileSync(zip)), "local");
-      if (bundle.meta.mods.some(({ manifest }) => !isCore(manifest.id)) && !a.flags.has("allow-localized-bundle"))
-        throw new Error("static sites require a core-only bundle; build one with ./tg dev build --core-only");
-    }
-    mkdirSync(join(WEB, "static/bundle"), { recursive: true });
-    copyFileSync(zip, join(WEB, "static/bundle/tinkerglass.zip"));
+    await placeBundles(zips, staticBuild, a.flags.has("allow-localized-bundle"));
 
     if (typeof a.flags.get("base") === "string") env.TG_BASE = String(a.flags.get("base"));
     if (typeof a.flags.get("source-pr") === "string") { env.VITE_TG_SOURCE = "preview"; env.VITE_TG_PR = String(a.flags.get("source-pr")); }
@@ -268,7 +288,7 @@ register("web", {
     }
     env = devServerEnv(env);
     out("starting http://localhost:5173/app/ (WebUSB works on localhost); Ctrl-C to stop");
-    if (localMods.length && !a.flags.has("bundle")) return await serveLocalMods(dirs, env, (s) => out(s), a.flags.has("experimental"));
+    if (localMods.length && !a.flags.has("bundle")) return await serveLocalMods(dirs, env, (s) => out(s), a.flags.has("experimental"), platforms[0]);
     const p = launchVite(env);
     return await new Promise<number>((res) => {
       p.once("error", (error) => { out(`dev server failed: ${error.message}`); res(1); });

@@ -1,5 +1,5 @@
 import { authorNames, modMaturity, supportsFirmware, type Manifest, type ModMaturity } from "#core/mod/manifest.ts";
-import { device } from "#core/contract.ts";
+import { device, platformName } from "#core/contract.ts";
 import { compareModCounts, type KnownMod } from "#core/mod/proxy.ts";
 import { modSource, type ModSource } from "#core/mod/source.ts";
 import type { InstalledMod } from "#core/mod/installed.ts";
@@ -15,16 +15,21 @@ export const LOCAL_VERSION = "local";
 
 export interface VersionOption { value: string; label: string; disabled?: boolean }
 
+/** The goggles models a release's archive is for. */
+const goggles = ({ manifest }: { manifest?: Manifest }): string =>
+  manifest?.schema === 3 ? Object.keys(manifest.platforms).map(platformName).join(", ") : "";
+
 /** Dropdown entries: the releases of one mod (newest first), then its local checkout. */
 export function versionOptions(
-  releases: (Pick<KnownMod, "tag" | "version" | "sha256"> & { yanked?: string })[],
+  releases: (Pick<KnownMod, "tag" | "version" | "sha256"> & { yanked?: string; manifest?: Manifest })[],
   isInstalled: (release: Pick<KnownMod, "tag" | "sha256">) => boolean, local?: { manifest?: Manifest },
   language?: (version: string) => string | undefined,
 ): VersionOption[] {
   const latest = releases.find((mod) => mod.yanked === undefined && !prerelease(mod.version));
   const options = releases.map((mod): VersionOption => {
     const notes = [mod === latest ? "latest" : "", isInstalled(mod) ? "installed" : ""].filter(Boolean);
-    const variant = releases.filter((other) => other.tag === mod.tag).length > 1 ? ` · ${mod.sha256}` : "";
+    const variants = releases.filter((other) => other.tag === mod.tag).map(goggles);
+    const variant = variants.length < 2 ? "" : ` · ${goggles(mod) && new Set(variants).size === variants.length ? goggles(mod) : mod.sha256}`;
     const lang = language?.(mod.version);
     return { value: modVariantKey(mod), label: `v${mod.version}${notes.length ? ` (${notes.join(", ")})` : ""}${variant}${lang ? ` · ${lang}` : ""}` };
   });
@@ -50,16 +55,19 @@ export function availableUpdates(mod: InstalledMod, choices: KnownMod[]): KnownM
   return updates.filter((choice) => choice.version === updates[0].version);
 }
 
-/** Installed without a release source (an install from before the marketplace): it must be migrated or removed. */
-export const isLegacyMod = (mod: InstalledMod): boolean => !mod.release && !mod.local;
+/** Installed without a release (legacy, or incompatible with this tinkerglass): replaced by a marketplace release, or removed. */
+export const needsReplacement = (mod: InstalledMod): boolean => !mod.release && !mod.local;
+
+/** Installed without a release source (an install from before the marketplace). */
+export const isLegacyMod = (mod: InstalledMod): boolean => needsReplacement(mod) && !mod.incompatible;
 
 export function marketplaceSelection(
   mod: KnownMod, selected: boolean, installed: InstalledMod[], requests: KnownMod[], removed: string[],
 ): { requests: KnownMod[]; removed: string[] } {
   const previous = installed.find((item) => item.id === mod.id);
   const next = requests.filter((item) => item.id !== mod.id);
-  // unselecting a mod that is installed from this source, locally, or as a legacy mod removes it
-  if (selected) return { requests: next, removed: previous && (isLegacyMod(previous) || !!previous.local || previous.release?.identity.source === mod.source.url)
+  // unselecting a mod that is installed from this source, locally, or without a release removes it
+  if (selected) return { requests: next, removed: previous && (needsReplacement(previous) || !!previous.local || previous.release?.identity.source === mod.source.url)
     ? [...new Set([...removed, mod.id])] : removed };
   return {
     requests: isInstalledRelease(mod, installed) ? next : [...next, mod],

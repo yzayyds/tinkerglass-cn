@@ -5,7 +5,7 @@ import { modSource } from "../../core/src/mod/source.ts";
 import type { Bundle } from "../../core/src/bundle.ts";
 import type { InstalledMods } from "../../core/src/mod/installed.ts";
 import type { KnownMod } from "../../core/src/mod/proxy.ts";
-import { availableUpdates, catalogChoices, catalogReleases, compatibleManifest, compatibleReleases, filterMods, isInstalledRelease, isLegacyMod, isUntrustedItem, marketplaceSelection, mergeRepositories, modSelectionKey, modVariantKey, replacedOwner, repositoryOptions, sourceLabel, spdxLicenseUrl, versionOptions, type ListedMod } from "../src/lib/mod-catalog.ts";
+import { availableUpdates, catalogChoices, catalogReleases, compatibleManifest, compatibleReleases, filterMods, isInstalledRelease, isLegacyMod, isUntrustedItem, marketplaceSelection, needsReplacement, mergeRepositories, modSelectionKey, modVariantKey, replacedOwner, repositoryOptions, sourceLabel, spdxLicenseUrl, versionOptions, type ListedMod } from "../src/lib/mod-catalog.ts";
 import { changeAction, platformAction, reviewWarnings } from "../src/lib/mod-review.ts";
 import { loadModDetails, type ModDetailsTarget } from "../src/lib/mod-details.ts";
 import { highlightJson } from "../src/lib/json-highlight.ts";
@@ -43,6 +43,10 @@ test("version options mark the latest and installed releases and append the loca
   assert.deepEqual(versionOptions([newest, installedRelease, old], (release) => isInstalledRelease({ ...newest, ...release }, installed), { manifest: manifest("alpha", "3.0.0") }).map((o) => o.label),
     ["v2.0.0 (latest)", "v1.5.0 (installed)", "v1.0.0", "v3.0.0 (local)"]);
   assert.deepEqual(versionOptions([newest], () => false).map((o) => o.label), ["v2.0.0 (latest)"]);
+  const on = (mod: KnownMod, sha: string, platforms: Record<string, string>): KnownMod =>
+    ({ ...mod, sha256: sha.repeat(64), manifest: { ...mod.manifest, platforms } as KnownMod["manifest"] });
+  assert.deepEqual(versionOptions([on(newest, "a", { zv902: "1.0.1600" }), on(newest, "d", { zv300: "1.0.900" })], () => false).map((o) => o.label),
+    ["v2.0.0 (latest) · DJI Goggles 3", "v2.0.0 · DJI Goggles N3"], "two archives of one release are told apart by the goggles");
   const origin: ListedMod = { kind: "remote", mod: newest, local: { id: "alpha", directory: "alpha" } };
   assert.equal(filterMods([origin], "", "local", "all", "name").length, 1);
   assert.equal(filterMods([origin], "", "remote", "all", "name").length, 1);
@@ -146,6 +150,11 @@ test("installed versions stay selected, can be removed, and untrusted variants s
   assert.equal(isLegacyMod(installed[0]), false);
   assert.deepEqual(marketplaceSelection(newer, false, legacy, [], []), { requests: [newer], removed: [] }, "selecting a legacy mod's release migrates it");
   assert.deepEqual(marketplaceSelection(newer, true, legacy, [newer], []), { requests: [], removed: ["alpha"] }, "unselecting it removes the legacy mod");
+  const incompatible = [{ id: "alpha", version: "0.9.0", release: null,
+    incompatible: { reason: "/build/bins/alpha/use/0", source: source.url } }] as InstalledMods["mods"];
+  assert.equal(isLegacyMod(incompatible[0]), false);
+  assert.equal(needsReplacement(incompatible[0]), true);
+  assert.deepEqual(marketplaceSelection(newer, true, incompatible, [newer], []), { requests: [], removed: ["alpha"] }, "unselecting an incompatible mod's release removes it");
   const localInstalled = [{
     id: "alpha", version: "0.9.0", release: null,
     local: { sha256: "f".repeat(64), meta: { schema: 1, sdk: "1.0.0", manifest: m, files: [] } },

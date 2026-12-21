@@ -70,6 +70,12 @@ void tg_ui_set_style(tg_ui *ui, const tg_style *style);
  * where they came from a file: a style from tg_ui_set_style stays. Invalid files keep the
  * last good ones. Returns 1 if the active palette or style changed, 0 otherwise. */
 int tg_ui_load_palette(tg_ui *ui);
+/* Read the palette and style in effect, for apps that draw their own screens: a role's color
+ * (the theme's, or the toolkit's own), the corner radius the style asks for (the style's
+ * square percentage shrinks it, 100 gives 0), and the style itself (NULL: the toolkit's own look). */
+uint32_t tg_ui_color(const tg_ui *ui, int role);
+int tg_ui_corner(const tg_ui *ui, int radius);
+const tg_style *tg_ui_style(const tg_ui *ui);
 
 uint32_t *tg_ui_pixels(tg_ui *ui);                /* canvas, TG_UI_W x TG_UI_H */
 int tg_ui_present(tg_ui *ui);                     /* 0 ok */

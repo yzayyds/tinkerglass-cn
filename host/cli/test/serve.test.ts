@@ -67,14 +67,14 @@ test("--stop waits for the bridge's lock to go, and says so when none held it", 
   await assert.rejects(stopServing(stuck.dev, 500), /did not stop/);
 });
 
-test("tg screencast --serve and --stop take only --serial, and not both", async () => {
+test("tg screencast --serve and --stop take only --adb/--serial, and not both", async () => {
   await import("../src/commands.ts");
   const { commands } = await import("../src/registry.ts");
   const run = (flags: Record<string, string | true>, pos: string[] = []) =>
     commands.screencast!.run({ cmd: "screencast", pos, flags: new Map(Object.entries(flags)), json: false }, () => {});
   await assert.rejects(run({ serve: true, stop: true }), /not both/);
-  await assert.rejects(run({ serve: true, discover: true }), /--serve takes only --serial \(got --discover\)/);
-  await assert.rejects(run({ stop: true, out: "x" }), /--stop takes only --serial/);
+  await assert.rejects(run({ serve: true, discover: true }), /--serve takes only --adb\/--serial \(got --discover\)/);
+  await assert.rejects(run({ stop: true, out: "x" }), /--stop takes only --adb\/--serial/);
   await assert.rejects(run({ serve: "yes" }), /takes no value/);
   await assert.rejects(run({ serve: true }, ["x"]), /unexpected screencast argument: x/);
 });

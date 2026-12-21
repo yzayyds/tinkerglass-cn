@@ -342,7 +342,7 @@ describe("hub under tgd", () => {
     writeFileSync(join(st, "index"), lines.join("\n") + "\n");
     const env = { ...fakeEnv(dir), TG_RUN_ROOT: join(dir, "data/tinkerglass/run") };
     const c = spawnSync(TGD, ["commit", "/data/tinkerglass/stage"], { env, encoding: "utf8" });
-    assert.match(c.stdout, /"ok":true/, c.stdout + c.stderr);
+    assert.equal(c.status, 0, c.stdout + c.stderr);
     return { dir, env };
   }
 
@@ -363,7 +363,7 @@ describe("hub under tgd", () => {
     const b = client(r, "b", "hold");
     await until(() => held(b) >= 50, 6000, "streaming from the new hub");
     assert.equal(mcu(r), "on");
-    assert.match(spawnSync(TGD, ["stop"], { env: r.env, encoding: "utf8" }).stdout, /"ok":true/);
+    assert.equal(spawnSync(TGD, ["stop"], { env: r.env, encoding: "utf8" }).status, 0);
     await exited(s);
     assert.equal(mcu(r), "off", "the session's end stopped the stream");
     assert.deepEqual([starts(r), stops(r)], [2, 2]);

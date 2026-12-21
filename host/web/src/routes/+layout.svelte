@@ -19,7 +19,7 @@
   onMount(() => {
     const stopTheme = theme.start();
     const stopChinese = startChineseTranslation();
-    updates.idle = () => !app.dev && !app.busy;   // nothing connected, nothing running: a switch costs nothing
+    updates.idle = () => !app.g && !app.busy;   // nothing connected, nothing running: a switch costs nothing
     void updates.start();
     return () => {
       stopTheme();
@@ -28,7 +28,7 @@
   });
   // phones: the firmware warning stays on screen, its explanation opens on a tap
   let explain = $state(typeof matchMedia === "undefined" || matchMedia("(min-width: 600px)").matches);
-  const fwWarn = $derived(firmwareWarning(connection.fw, connection.connected, connection.enforcing));
+  const fwWarn = $derived(firmwareWarning(connection.fw, connection.connected));
   const here = (p: string) => page.url.pathname.endsWith(p) ? "page" : undefined;
   // the app's state is in this bundle anyway (UpdateNotice); the header shows whether the mods run
   const running = $derived(connection.connected && app.running && !app.lost);
@@ -129,6 +129,7 @@
         <ul>
           <li><a href={REPO_URL}>tinkerglass <span class="muted">· Mods, App, CLI</span></a></li>
           <li><a href="https://github.com/tinkerglass-org/eyepiece-pc">eyepiece-pc <span class="muted">· The PC side of PC Display</span></a></li>
+          <li><a href="https://codeberg.org/tinkerglass">Codeberg <span class="muted">· Mirror</span></a></li>
         </ul>
       </div>
       <div class="col">

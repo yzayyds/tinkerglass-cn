@@ -1,4 +1,5 @@
 import proxyContract from "../../../contract/mod-proxy.json" with { type: "json" };
+import { isModArchiveName } from "../../core/src/mod/release.ts";
 import { ModRepositoryError, requireGitHubModTopic } from "../../core/src/mod/source.ts";
 import { MAX_BUNDLE_BYTES } from "./attest.ts";
 import { checkUrl, httpGet, ProxyError, type Fetched } from "./http.ts";
@@ -115,8 +116,7 @@ export function makeForge(ctx: ForgeContext): Forge {
       if (releasePath[1].toLowerCase() !== path)
         throw new ProxyError(422, "repository moved; select the new source explicitly");
       if (r.draft || r.prerelease) throw new ProxyError(422, "release is not stable");
-      const found = r.assets.filter((a) => record(a) && typeof a.name === "string" &&
-        (a.name === "tinkerglass-mod.zip" || /^tinkerglass-mod-.+\.zip$/.test(a.name)));
+      const found = r.assets.filter((a) => record(a) && typeof a.name === "string" && isModArchiveName(a.name));
       if (!found.length) throw new ProxyError(422, "release has no tinkerglass mod archives");
       if (found.length > proxyContract.limits.release_archives) throw new ProxyError(422, "too many mod archives");
       const names = new Set<string>();

@@ -23,6 +23,7 @@ export function modReader(a: Args) {
   const allowUntrusted = a.flags.has("allow-untrusted");
   return (source: ModSource, tag?: string, variant?: { id?: string; sha256?: string;
     installed?: ProxiedDownloadOptions["installed"]; compatibility?: ProxiedDownloadOptions["compatibility"] }) => {
+    const choice = { ...(variant?.sha256 ? { sha256: variant.sha256 } : {}), ...(variant?.compatibility ? { platform: variant.compatibility.platform } : {}) };
     const token = process.env.TG_PROXY_TOKEN_GITHUB_COM || process.env.GITHUB_TOKEN;
     if (proxy) return downloadProxiedMod(proxy, source, tag, {
       allowUntrusted, ...(variant?.id ? { modId: variant.id } : {}), ...(variant?.sha256 ? { sha256: variant.sha256 } : {}),
@@ -47,7 +48,7 @@ export function modReader(a: Args) {
       }
       return release;
     };
-    if (!token) return fetchPublicMod(github, fetch, tag).then(checkSelection);
+    if (!token) return fetchPublicMod(github, fetch, tag, choice).then(checkSelection);
     const headers = { Authorization: `Bearer ${token}` };
     return fetchGitHubMod(github, {
       repository: (repo) => fetch(`https://api.github.com/repos/${repo.owner}/${repo.repo}`, {
@@ -71,6 +72,6 @@ export function modReader(a: Args) {
         return fetch(url, { credentials: "omit", redirect: "error" });
       },
       allowApiAsset: true,
-    }, tag).then(checkSelection);
+    }, tag, choice).then(checkSelection);
   };
 }

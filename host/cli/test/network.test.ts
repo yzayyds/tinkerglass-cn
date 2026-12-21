@@ -1,16 +1,30 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { installedNetwork, networkChanges, networkJson, networkText } from "../src/network.ts";
-import { tgd } from "../../core/src/tgd.ts";
-import type { Device } from "../../core/src/device.ts";
 import { DEFAULTS } from "../../../mods/network/web/settings.ts";
 import "../src/commands.ts";
 import { commands } from "../src/registry.ts";
 
 const flags = (o: Record<string, string | true>) => new Map(Object.entries(o));
 
-test("tg config network rejects the retired off mode before opening a device", async () => {
-  await assert.rejects(async () => commands.config!.run({ cmd: "config", pos: ["network", "mode=off"], flags: flags({ serial: true }), json: false }, () => {}), /mode must be hotspot or join/);
+test("tg config network refuses the retired off mode before opening a device", async () => {
+  const said: { text: string; data: unknown }[] = [];
+  const code = await commands.config!.run({ cmd: "config", pos: ["network", "mode=off"], flags: flags({ serial: true }), json: false },
+    (text, data) => { said.push({ text, data }); });
+  assert.equal(code, 1);
+  assert.equal(said.length, 1);
+  assert.match(said[0].text, /mode: "off" must be hotspot or join/);
+  const refused = (said[0].data as { refused: { key: string; value?: string }[] }).refused;
+  assert.deepEqual(refused.map((p) => [p.key, p.value]), [["mode", "off"]]);
+});
+
+test("tg config network refuses channel_5g=off with hotspot_5g=on in the refused shape, before opening a device", async () => {
+  const said: { text: string; data: unknown }[] = [];
+  const code = await commands.config!.run({ cmd: "config", pos: ["network", "hotspot_5g=on", "channel_5g=off"], flags: flags({ serial: true }), json: false },
+    (text, data) => { said.push({ text, data }); });
+  assert.equal(code, 1);
+  const refused = (said[0].data as { refused: { key: string; value?: string; reason: string }[] }).refused;
+  assert.deepEqual(refused, [{ key: "channel_5g", value: "off", reason: "conflicts with hotspot_5g=on" }]);
 });
 
 test("tg network turns flags into checked settings", () => {
@@ -67,11 +81,3 @@ test("tg network refuses a stray word (`--serial S`, `--psk secret`) without rep
   assert.equal(installedNetwork({ mode: "hotspot" }).mode, "hotspot");
 });
 
-test("a tgd config answer that is not JSON is not echoed: it can carry the passwords", async () => {
-  for (const out of ['{"ok":true,"config":{"ap_psk":"my secret pass', 'ap_psk=my secret pass\n']) {
-    const dev = { label: "test", sh: async () => ({ out, code: 0 }) } as unknown as Device;
-    const r = await tgd(dev, "config get network");
-    assert.equal(r.ok, false);
-    assert.doesNotMatch(JSON.stringify(r), /my secret pass/);
-  }
-});

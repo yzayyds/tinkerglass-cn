@@ -11,9 +11,12 @@
   import ExternalPanel from "./ExternalPanel.svelte";
   import Icon, { type IconName } from "./Icon.svelte";
 
-  let { id, version, manifest, snapshot, active = true, ondirty }: { id: string; version: string; manifest?: Manifest; snapshot: InstalledMods | null; active?: boolean; ondirty?: (dirty: boolean) => void } = $props();
+  let { id, version, manifest: shown, snapshot, active = true, ondirty }: { id: string; version: string; manifest?: Manifest; snapshot: InstalledMods | null; active?: boolean; ondirty?: (dirty: boolean) => void } = $props();
 
   const installed = $derived(snapshot?.mods.find((item) => item.id === id));
+  // an incompatible mod offers no settings or panel: the manifest that would describe them is not this host's
+  const incompatible = $derived(installed?.incompatible);
+  const manifest = $derived(incompatible ? undefined : shown);
   // First-party panels are compiled into the site; release panels run in the sandbox.
   type PanelModule = { default: Component<{ manifest: Manifest }>; handles?: string[] };
   const panels = import.meta.glob("../../../../../mods/*/web/LegacyPanel.svelte") as Record<string, () => Promise<PanelModule>>;
@@ -111,7 +114,7 @@
   }
 </script>
 
-<AvailableMod {id} {manifest} {version} {source} tag={installed?.release?.identity.tag}
+<AvailableMod {id} manifest={shown} {version} {source} tag={installed?.release?.identity.tag}
   detailHref={resolve("/mod/installed/[id]", { id })}
   local={!!installed?.local}>
   {#if manifest?.links?.companions?.length}
@@ -120,7 +123,12 @@
 
   <hr class="mod-divider" />
 
-  {#if !hasPanel && !loadingPanel}
+  {#if incompatible}
+    <p class="small" role="alert">
+      Built for another tinkerglass version ({incompatible.reason}). Install its current release with Add or remove
+      mods; the next install removes it otherwise.
+    </p>
+  {:else if !hasPanel && !loadingPanel}
     <div class="save-pill">
       {#if saveMode === "dirty"}
         <span class="pill warn">Unsaved changes</span>
@@ -200,7 +208,7 @@
     </div>
   {/if}
 
-  {#if !hasPanel && !loadingPanel && (saveMode === "auto" || (saveMode === "manual" && !dirty))}
+  {#if !incompatible && !hasPanel && !loadingPanel && (saveMode === "auto" || (saveMode === "manual" && !dirty))}
     <p class="small muted save-hint">
       {#if saveMode === "auto"}
         Changes apply and save to the goggles immediately.

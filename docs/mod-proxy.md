@@ -18,11 +18,11 @@ Already cached archives remain available offline. The topic is an opt-in label, 
 ## Running
 
 ```sh
-./tg mod proxy [--proxy-port=8787] [--host=127.0.0.1] [--proxy-dir=<dir>] [--proxy-config=<file>]
+tg mod proxy [--proxy-port=8787] [--host=127.0.0.1] [--proxy-dir=<dir>] [--proxy-config=<file>]
 node host/proxy/src/main.ts [--port=8787] [--host=127.0.0.1] [--dir=<dir>] [--config=<file>] [--prefix=<path>]
 ```
 
-- `./tg web --local-proxy` runs one with the dev server (same `--proxy-*` options); plain `./tg web` starts none and
+- `tg web --local-proxy` runs one with the dev server (same `--proxy-*` options); plain `tg web` starts none and
   passes the public proxy's URL, `public_url` in [`contract/mod-proxy.json`](../contract/mod-proxy.json), as
   `VITE_TG_MOD_PROXY`.
 - Prints `mod proxy at <url>/repos`. SIGINT/SIGTERM cancel outstanding upstream requests, close open
@@ -227,7 +227,7 @@ openssl pkey -in admin-private.pem -pubout -out admin-public.pem
 ```
 
 Set `adminPublicKey` to the public PEM in the proxy config, or set `TG_PROXY_ADMIN_PUBLIC_KEY` to its PEM contents, or `TG_PROXY_ADMIN_PUBLIC_KEY_FILE` to the PEM file's path.
-Create a JWT with `./tg mod proxy token --key=admin-private.pem`; tokens expire after one hour by default.
+Create a JWT with `tg mod proxy token --key=admin-private.pem`; tokens expire after one hour by default.
 `--expires-in=<seconds>` can shorten the lifetime (1–3600 seconds). Tokens use issuer and audience
 `tinkerglass-mod-proxy`; default scope is `attestations:write`. Use `--scope=cache:delete` for deletion-only tokens,
 or `--scope=yanks:write` for yank changes. Comma-separate multiple scopes, for example
@@ -247,20 +247,20 @@ Set `SHA256` to the lowercase 64-character artifact digest before running comman
 
 ```sh
 # Set SHA256 to the lowercase 64-character artifact digest.
-./tg mod proxy yank add --key=admin-private.pem --url=https://proxy.example \
+tg mod proxy yank add --key=admin-private.pem --url=https://proxy.example \
   --repo=owner/repo --tag=v1.2.3 --mod=example --sha256="$SHA256" --reason="superseded"
-./tg mod proxy yank remove --token="$TG_PROXY_ADMIN_TOKEN" --url=https://proxy.example \
+tg mod proxy yank remove --token="$TG_PROXY_ADMIN_TOKEN" --url=https://proxy.example \
   --repo=owner/repo --tag=v1.2.3 --mod=example --sha256="$SHA256"
-./tg mod proxy attestation add --key=admin-private.pem --url=https://proxy.example \
+tg mod proxy attestation add --key=admin-private.pem --url=https://proxy.example \
   --repo=owner/repo --tag=v1.2.3 --mod=example --sha256="$SHA256" --bundle=bundle.json
-./tg mod proxy attestation remove --token="$TG_PROXY_ADMIN_TOKEN" --url=https://proxy.example \
+tg mod proxy attestation remove --token="$TG_PROXY_ADMIN_TOKEN" --url=https://proxy.example \
   --repo=owner/repo --tag=v1.2.3 --mod=example --sha256="$SHA256" [--log-index=123456]
-./tg mod proxy drop repo --token="$TG_PROXY_ADMIN_TOKEN" --url=https://proxy.example --repo=owner/repo
-./tg mod proxy drop release --token="$TG_PROXY_ADMIN_TOKEN" --url=https://proxy.example \
+tg mod proxy drop repo --token="$TG_PROXY_ADMIN_TOKEN" --url=https://proxy.example --repo=owner/repo
+tg mod proxy drop release --token="$TG_PROXY_ADMIN_TOKEN" --url=https://proxy.example \
   --repo=owner/repo --tag=v1.2.3
-./tg mod proxy drop mod --token="$TG_PROXY_ADMIN_TOKEN" --url=https://proxy.example \
+tg mod proxy drop mod --token="$TG_PROXY_ADMIN_TOKEN" --url=https://proxy.example \
   --repo=owner/repo --tag=v1.2.3 --mod=example
-./tg mod proxy drop variant --token="$TG_PROXY_ADMIN_TOKEN" --url=https://proxy.example \
+tg mod proxy drop variant --token="$TG_PROXY_ADMIN_TOKEN" --url=https://proxy.example \
   --repo=owner/repo --tag=v1.2.3 --mod=example --sha256="$SHA256"
 ```
 

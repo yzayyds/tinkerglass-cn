@@ -6,7 +6,7 @@ import { isTrusted, matchesTrust, type TrustFilter } from "../../core/src/mod/tr
 import { serveProxy } from "../../proxy/src/server.ts";
 import { modReader, modSelection } from "./mod-reader.ts";
 import { proxyOptions } from "./proxy-options.ts";
-import { MOD, register, ROOT } from "./registry.ts";
+import { INSTALLED, MOD, register, ROOT } from "./registry.ts";
 
 register(`${MOD}list`, {
   summary: "list trusted marketplace mods (built in the tinkerglass-org organization or trusted by maintainers; --allow-untrusted: all; --trust=provenance|org|maintainer: only mods with that verified attestation)",
@@ -72,10 +72,10 @@ register(`${MOD}fetch`, {
       try { return await modReader({ ...a, flags })(source, selection?.tag, selection); }
       finally { await proxy.close(); }
     })();
-    const file = output
-      ? resolve(output)
-      : join(ROOT, "out", `${release.source.repo}-${release.mod.meta.manifest.version}.zip`);
-    if (!output) mkdirSync(join(ROOT, "out"), { recursive: true });
+    // a checkout keeps downloads in its out/; an installed package's folder is not the user's to write to
+    const dir = INSTALLED ? process.cwd() : join(ROOT, "out");
+    const file = output ? resolve(output) : join(dir, `${release.source.repo}-${release.mod.meta.manifest.version}.zip`);
+    if (!output) mkdirSync(dir, { recursive: true });
     writeFileSync(file, release.archive, { flag: "wx" });
     const path = relative(process.cwd(), file);
     out(`${path}: ${release.mod.meta.manifest.id} ${release.mod.meta.manifest.version}`, {

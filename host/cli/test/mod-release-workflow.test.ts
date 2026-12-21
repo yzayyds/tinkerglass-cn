@@ -27,6 +27,8 @@ test("release workflow validates a mod and announces its tag on the proxy route"
       schema: 3, id: "alpha", name: "Alpha", version: "1.0.0", summary: "test",
       platforms: { zv902: "1.0.1600" }, sdk: "^1.0.0", build: { preload: { src: ["main.c"] } },
     }));
+    for (const publishes of [/subject-path: platform\/out\/tinkerglass-mod\*\.zip/, /gh release create "\$GITHUB_REF_NAME" out\/tinkerglass-mod\*\.zip /])
+      assert.match(workflow, publishes, "every goggles model's archive is attested and published");
     const output = join(dir, "output"), calls = join(dir, "calls");
     const env = { ...process.env, GITHUB_REF_TYPE: "tag", GITHUB_REF_NAME: "v1.0.0", GITHUB_OUTPUT: output,
       GITHUB_REPOSITORY: "owner/example", MOD_PROXY: "https://proxy.example/", CALLS: calls, PATH: `${bin}:${process.env.PATH}` };

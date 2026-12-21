@@ -1,61 +1,43 @@
 <script lang="ts">
   // The network listener settings, each saved once it passes portError: the bridge uses the default for anything else.
-  import { onMount } from "svelte";
-  import type { PanelClient } from "#tg/panel";
+  import { app } from "#web/app.svelte.ts";
   import manifest from "../mod.json" with { type: "json" };
   import { portError } from "./settings.ts";
 
   type Port = "port" | "discovery_port";
-  let { client }: { client: PanelClient } = $props();
   const c = manifest.config;
   let stored = $state<Record<string, string>>({});
   /** text being typed, or left refused */
   let typed = $state<Partial<Record<Port, string>>>({});
-  let busy = $state(false);
-  let ready = $state(false);
-  let message = $state("");
-  let readMessage = $state("");
-  const locked = $derived(busy || !ready);
+  const locked = $derived(!app.g || (!!app.busy && !app.finalCheck));
 
+  // only the latest read of the current connection counts
   let reads = 0;
-  let active = true;
-  async function read() {
-    if (busy) return;
+  $effect(() => {
+    const g = app.g;
+    void app.configTick;
+    if (!g) return;
     const read = ++reads;
-    try {
-      const value = await client.getConfig();
-      if (active && read === reads) { stored = value; ready = true; readMessage = ""; }
-    } catch (error) {
-      if (active && read === reads) readMessage = error instanceof Error ? error.message : String(error);
-    }
-  }
-  onMount(() => {
-    void read();
-    const timer = setInterval(() => void read(), 5000);
-    return () => { active = false; clearInterval(timer); };
+    g.getConfig("screencast").then((v) => { if (read === reads && app.g === g) stored = v; }, () => {});
   });
 
   const value = (k: Port) => typed[k] ?? stored[k] ?? c[k].default;
   const discovery = $derived((stored.discovery ?? (c.discovery.default ? "1" : "0")) !== "0");
 
   async function save(k: string, v: string) {
-    busy = true;
-    message = "";
-    ++reads;
-    try {
-      await client.setConfig({ [k]: v });
-      if (active) stored = { ...stored, [k]: v };
-    } catch (error) {
-      if (active) message = error instanceof Error ? error.message : String(error);
-      throw error;
-    } finally {
-      if (active) { busy = false; void read(); }
-    }
+    await app.setConfig("screencast", { [k]: v });
+    if (app.error) return;
+    // a read begun before this save may still answer, with the value from before it: it is dropped, the saved value
+    // shown, and the whole config read again (the other settings may not have been read yet)
+    stored = { ...stored, [k]: v };
+    const g = app.g;
+    const read = ++reads;
+    g?.getConfig("screencast").then((all) => { if (read === reads && app.g === g) stored = all; }, () => {});
   }
   function left(k: Port, v: string) {
     typed[k] = v;
     if (portError(v)) return;
-    void save(k, v).then(() => { if (typed[k] === v) delete typed[k]; }, () => {});
+    void save(k, v).then(() => { if (typed[k] === v) delete typed[k]; });
   }
 </script>
 
@@ -72,11 +54,9 @@
     onchange={(e) => {
       const box = e.currentTarget;
       // a refused write leaves `stored` as it was, and Svelte does not reassign an unchanged `checked`
-      void save("discovery", box.checked ? "1" : "0").then(() => { box.checked = discovery; }, () => { box.checked = discovery; });
+      void save("discovery", box.checked ? "1" : "0").then(() => { box.checked = discovery; });
     }} /> {c.discovery.label}</label>
   <span class="small muted">{c.discovery.help}</span>
-  {#if readMessage}<p role="alert">{readMessage}</p>{/if}
-  {#if message}<p role="alert">{message}</p>{/if}
 </div>
 
 <style>

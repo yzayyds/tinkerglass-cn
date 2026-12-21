@@ -3,7 +3,7 @@
 import { AP_ADDRESS, apChannel, bandOf, BANDS, CHANNELS_5G, FALLBACK_COUNTRY, FIELDS, fromConfig, invalid, LIMITS, MODES, problems, pskState, type Band, type Mode, type Network } from "../../../mods/network/web/settings.ts";
 
 /** Flags the command takes besides the settings. */
-const OTHER = ["show-psk", "json", "serial"];
+const OTHER = ["show-psk", "json", "serial", "bundle"];
 
 /** The settings the flags change, checked; an unknown flag or a stray word is refused rather than ignored (a
  *  mistyped password flag must not look like it worked; `--serial S` would leave S a word and the serial unset). */
