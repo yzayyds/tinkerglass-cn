@@ -64,5 +64,9 @@ test("version labels remember older Chinese builds and still mark never-localize
   }
   assert.equal(hasLocalizedVersion("zoladkow_dvraudio", "0.4.0", "zv300"), true);
   assert.equal(hasLocalizedVersion("zoladkow_dvraudio", "0.4.0", "zv902"), false);
+  // Snow 2.x is alpha upstream; our Chinese guide deliberately recommends it
+  // and its G3 localization must therefore be eligible for the curated alpha exception.
+  assert.equal(pluginGuide("snow", "2.0.1", "zv902")?.chinese, "verified");
+  assert.equal(pluginGuide("snow", "2.0.1", "zv902")?.fit, "recommended");
   assert.deepEqual(localizedVersions("analog").sort(), ["0.7.0", "0.8.1", "0.9.0"]);
 });

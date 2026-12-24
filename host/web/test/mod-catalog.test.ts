@@ -168,6 +168,8 @@ test("installed versions stay selected, can be removed, and untrusted variants s
   assert.equal(catalogChoices([alphaRelease], [], false, "zv902", "1.0.1600").length, 1);
   assert.equal(catalogChoices([alphaRelease], [], false, "zv902", "1.0.1600", false, undefined, false).length, 0);
   assert.equal(catalogChoices([{ ...alphaRelease, ...old, manifest: alphaRelease.manifest }], installed, false, "zv902", "1.0.1600", false, undefined, false).length, 1, "an installed alpha release stays listed");
+  assert.equal(catalogChoices([alphaRelease], [], false, "zv902", "1.0.1600", false, undefined, false, () => false).length, 0, "an alpha not reviewed by the Chinese edition stays hidden");
+  assert.equal(catalogChoices([alphaRelease], [], false, "zv902", "1.0.1600", false, undefined, false, () => true).length, 1, "the localized edition can keep a reviewed recommended alpha visible");
 });
 
 test("without Developer mode, a mod installed as alpha still gets its alpha updates", () => {

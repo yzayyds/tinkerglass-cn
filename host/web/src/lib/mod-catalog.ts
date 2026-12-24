@@ -83,10 +83,10 @@ const isInstalledAlpha = (mod: KnownMod, installed: InstalledMod[]): boolean =>
 /** `showAlpha` false leaves out alpha releases, except of mods installed as alpha. */
 export function catalogChoices<T extends KnownMod & { trusted: boolean }>(
   mods: T[], installed: InstalledMod[], allowUntrusted: boolean, platform: string, firmware: string, allowUnknown = false, sdk = device.sdk,
-  showAlpha = true,
+  showAlpha = true, includeAlpha?: (mod: T) => boolean,
 ): T[] {
   const permitted = mods.filter((mod) => allowUntrusted || mod.trusted);
-  const listed = showAlpha ? permitted : permitted.filter((mod) => modMaturity(mod.manifest) !== "alpha" || isInstalledAlpha(mod, installed));
+  const listed = showAlpha ? permitted : permitted.filter((mod) => modMaturity(mod.manifest) !== "alpha" || isInstalledAlpha(mod, installed) || includeAlpha?.(mod) === true);
   const compatible = compatibleReleases(listed, platform, firmware, allowUnknown, sdk);
   const selected = new Set(compatible);
   return mods.filter((mod) => selected.has(mod) || permitted.includes(mod) && isInstalledRelease(mod, installed))

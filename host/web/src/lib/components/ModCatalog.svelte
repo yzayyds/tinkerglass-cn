@@ -112,6 +112,14 @@
       browseAllWhenDisconnected,
       sdk,
       app.devMode || PREVIEW_PR !== undefined,
+      // The Chinese edition has already reviewed and translated Snow 2.x,
+      // which upstream marks alpha. Keep our recommended item visible without
+      // exposing every other trusted alpha plugin by default.
+      (mod) => {
+        if (!localizedDeploy) return false;
+        const guide = pluginGuide(mod.id, mod.version);
+        return guide?.chinese === "verified" && guide.fit === "recommended";
+      },
     ),
   );
   // The connected app's choices are already limited to its own model. When
