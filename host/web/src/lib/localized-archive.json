@@ -213,7 +213,7 @@
         "file": "aircraft_list-1.2.0.zip",
         "sha256": "ae0b363c1d0a35433ad31adc59011385ee7ab2601f62b2137dddd11520b75850",
         "size": 887503,
-        "source": "C:/Users/YZA/Documents/deepseek-harness/default-workspace/tinkerglass-cn/out/final-cn-20261224/tinkerglass-0.5.0-dev-91ec2d42.zip",
+        "source": "out/final-cn-20261224-release/tinkerglass-0.5.0-dev-42e835ba.zip",
         "manifest": {
           "schema": 3,
           "sdk": "^1.6.0",
@@ -922,7 +922,7 @@
         "file": "analog-0.9.0.zip",
         "sha256": "c0141d0f38908a097b7117c4c3bd74606b2ca9bdaabff93b3a68d4afd17d4a0c",
         "size": 7617306,
-        "source": "C:/Users/YZA/Documents/deepseek-harness/default-workspace/tinkerglass-cn/out/final-cn-20261224/tinkerglass-0.5.0-dev-91ec2d42.zip",
+        "source": "out/final-cn-20261224-release/tinkerglass-0.5.0-dev-42e835ba.zip",
         "manifest": {
           "schema": 3,
           "sdk": "^1.5.0",
@@ -1398,7 +1398,7 @@
         "file": "background-4.7.0.zip",
         "sha256": "d52ee8d8b424f7a726d60543cf0d0f3fe091aaecbed87d08b802fc3a4e118c1a",
         "size": 2064499,
-        "source": "C:/Users/YZA/Documents/deepseek-harness/default-workspace/tinkerglass-cn/out/final-cn-20261224/tinkerglass-0.5.0-dev-91ec2d42.zip",
+        "source": "out/final-cn-20261224-release/tinkerglass-0.5.0-dev-42e835ba.zip",
         "manifest": {
           "schema": 3,
           "sdk": "^1.6.0",
@@ -1488,7 +1488,7 @@
         "file": "backpack-0.2.0.zip",
         "sha256": "13c609e7547b03999819c7f2210307a390fe1f3c58fb1ee8450f471642592cd8",
         "size": 29653,
-        "source": "C:/Users/YZA/Documents/deepseek-harness/default-workspace/tinkerglass-cn/out/final-cn-20261224/tinkerglass-0.5.0-dev-91ec2d42.zip",
+        "source": "out/final-cn-20261224-release/tinkerglass-0.5.0-dev-42e835ba.zip",
         "manifest": {
           "schema": 3,
           "sdk": "^1.0.0",
@@ -1644,7 +1644,7 @@
         "file": "bfconfig-0.2.1.zip",
         "sha256": "c406ff4d4f3c1d82a73d18335dbf2ae9b7eed10c1e8adec0e66503bc9b87de1b",
         "size": 1069759,
-        "source": "C:/Users/YZA/Documents/deepseek-harness/default-workspace/tinkerglass-cn/out/final-cn-20261224/tinkerglass-0.5.0-dev-91ec2d42.zip",
+        "source": "out/final-cn-20261224-release/tinkerglass-0.5.0-dev-42e835ba.zip",
         "manifest": {
           "schema": 3,
           "sdk": "^1.0.0",
@@ -1723,7 +1723,7 @@
         "file": "crashtest-1.0.2.zip",
         "sha256": "db0dd7c2ac3bfe57fc1fb4036d3fcabc28cadad8fa27249bbc2062c4b5b99315",
         "size": 2749,
-        "source": "C:/Users/YZA/Documents/deepseek-harness/default-workspace/tinkerglass-cn/out/final-cn-20261224/tinkerglass-0.5.0-dev-91ec2d42.zip",
+        "source": "out/final-cn-20261224-release/tinkerglass-0.5.0-dev-42e835ba.zip",
         "manifest": {
           "schema": 3,
           "platforms": {
@@ -1771,7 +1771,7 @@
         "file": "dgalants_clock-0.1.1.zip",
         "sha256": "2b36ca452054a01650dd67693ca54bbd6da0440c7e61409b34449f30047f2e13",
         "size": 63190,
-        "source": "C:/Users/YZA/Documents/deepseek-harness/default-workspace/tinkerglass-cn/out/final-cn-20261224/tinkerglass-0.5.0-dev-91ec2d42.zip",
+        "source": "out/final-cn-20261224-release/tinkerglass-0.5.0-dev-42e835ba.zip",
         "manifest": {
           "schema": 3,
           "sdk": "^1.1.0",
@@ -2014,9 +2014,9 @@
       },
       "1.1.0": {
         "file": "fwdump-1.1.0.zip",
-        "sha256": "c7c66d5445d0d30af8b9bf606d2ae3543ee815c3e4960573251ace0ecc7f8a43",
-        "size": 24766,
-        "source": "C:/Users/YZA/Documents/deepseek-harness/default-workspace/tinkerglass-cn/out/final-cn-20261224/tinkerglass-0.5.0-dev-91ec2d42.zip",
+        "sha256": "416a1826cb1678e963abc715c2832b65ba7eaa2b38d259e79e46a1a94c491036",
+        "size": 24765,
+        "source": "out/final-cn-20261224-release/tinkerglass-0.5.0-dev-42e835ba.zip",
         "manifest": {
           "$schema": "https://tinkerglass.org/contract/mod.schema.json",
           "schema": 3,
@@ -2208,7 +2208,7 @@
         "file": "lookup-1.0.0.zip",
         "sha256": "77bfae0ddc9a89d5ffa37f1dfac9cf218d0f4c40c4083d11dcd9ea9ee46773ae",
         "size": 5060249,
-        "source": "C:/Users/YZA/Documents/deepseek-harness/default-workspace/tinkerglass-cn/out/final-cn-20261224/tinkerglass-0.5.0-dev-91ec2d42.zip",
+        "source": "out/final-cn-20261224-release/tinkerglass-0.5.0-dev-42e835ba.zip",
         "manifest": {
           "schema": 3,
           "platforms": {
@@ -2351,7 +2351,7 @@
         "file": "maxde_doom-0.9.2.zip",
         "sha256": "2a60d121468492f888d5eba5e7891fec04d5bc15b19e067ad78124a414cc9fd0",
         "size": 2073240,
-        "source": "C:/Users/YZA/Documents/deepseek-harness/default-workspace/tinkerglass-cn/out/final-cn-20261224/tinkerglass-0.5.0-dev-91ec2d42.zip",
+        "source": "out/final-cn-20261224-release/tinkerglass-0.5.0-dev-42e835ba.zip",
         "manifest": {
           "schema": 3,
           "platforms": {
@@ -2671,7 +2671,7 @@
         "file": "network-0.4.0.zip",
         "sha256": "9fff813931c653e6ce13fcb07078cb7659723b2ca842761f66980b0d4ac75bbb",
         "size": 626808,
-        "source": "C:/Users/YZA/Documents/deepseek-harness/default-workspace/tinkerglass-cn/out/final-cn-20261224/tinkerglass-0.5.0-dev-91ec2d42.zip",
+        "source": "out/final-cn-20261224-release/tinkerglass-0.5.0-dev-42e835ba.zip",
         "manifest": {
           "schema": 3,
           "sdk": "^1.1.0",
@@ -2878,7 +2878,7 @@
         "file": "open_ofdm-0.2.1.zip",
         "sha256": "01552b69fc3397078f652e2e1b562de288a40727e68c9636852b3cbcfd2d1421",
         "size": 1897749,
-        "source": "C:/Users/YZA/Documents/deepseek-harness/default-workspace/tinkerglass-cn/out/final-cn-20261224/tinkerglass-0.5.0-dev-91ec2d42.zip",
+        "source": "out/final-cn-20261224-release/tinkerglass-0.5.0-dev-42e835ba.zip",
         "manifest": {
           "schema": 3,
           "sdk": "^1.0.0",
@@ -3372,7 +3372,7 @@
         "file": "osd_fonts-0.4.1.zip",
         "sha256": "46ebc0888d46dde27b3478d7dcbad04c1f365e41f103075a13272a4e61b31019",
         "size": 616967,
-        "source": "C:/Users/YZA/Documents/deepseek-harness/default-workspace/tinkerglass-cn/out/final-cn-20261224/tinkerglass-0.5.0-dev-91ec2d42.zip",
+        "source": "out/final-cn-20261224-release/tinkerglass-0.5.0-dev-42e835ba.zip",
         "manifest": {
           "schema": 3,
           "platforms": {
@@ -3488,7 +3488,7 @@
         "file": "overlap-0.4.1.zip",
         "sha256": "e51ee724ad16ed95d1bf25630c851ac1a85530574819728dce86d1aa4c7addf6",
         "size": 795482,
-        "source": "C:/Users/YZA/Documents/deepseek-harness/default-workspace/tinkerglass-cn/out/final-cn-20261224/tinkerglass-0.5.0-dev-91ec2d42.zip",
+        "source": "out/final-cn-20261224-release/tinkerglass-0.5.0-dev-42e835ba.zip",
         "manifest": {
           "schema": 3,
           "sdk": "^1.1.0",
@@ -3719,7 +3719,7 @@
         "file": "pcdisplay-0.7.0.zip",
         "sha256": "7836a38eb3b4651648a9b06497262933510defc3dfde7e419c50fc06adb29d39",
         "size": 490929,
-        "source": "C:/Users/YZA/Documents/deepseek-harness/default-workspace/tinkerglass-cn/out/final-cn-20261224/tinkerglass-0.5.0-dev-91ec2d42.zip",
+        "source": "out/final-cn-20261224-release/tinkerglass-0.5.0-dev-42e835ba.zip",
         "manifest": {
           "schema": 3,
           "sdk": "^1.6.0",
@@ -3834,7 +3834,7 @@
         "file": "qol-0.1.0.zip",
         "sha256": "aa6b948ed9da17c615cef063707d42ab70700cfdc3cbb585bee2165c658e718b",
         "size": 14822,
-        "source": "C:/Users/YZA/Documents/deepseek-harness/default-workspace/tinkerglass-cn/out/final-cn-20261224/tinkerglass-0.5.0-dev-91ec2d42.zip",
+        "source": "out/final-cn-20261224-release/tinkerglass-0.5.0-dev-42e835ba.zip",
         "manifest": {
           "schema": 3,
           "sdk": "^1.2.0",
@@ -3982,7 +3982,7 @@
         "file": "raw_stream-0.1.5.zip",
         "sha256": "306251b98b4a69a8fde6ce654aeaafe09bc8b1c4e1a7d21357ed11462c1e6070",
         "size": 45493,
-        "source": "C:/Users/YZA/Documents/deepseek-harness/default-workspace/tinkerglass-cn/out/final-cn-20261224/tinkerglass-0.5.0-dev-91ec2d42.zip",
+        "source": "out/final-cn-20261224-release/tinkerglass-0.5.0-dev-42e835ba.zip",
         "manifest": {
           "$schema": "https://tinkerglass.org/contract/mod.schema.json",
           "schema": 3,
@@ -4170,7 +4170,7 @@
         "file": "realview_wide-0.6.2.zip",
         "sha256": "d32770c0f34af884c43a3a7ce0e681270ec85700733a12a85f64e1e4274d8286",
         "size": 43464,
-        "source": "C:/Users/YZA/Documents/deepseek-harness/default-workspace/tinkerglass-cn/out/final-cn-20261224/tinkerglass-0.5.0-dev-91ec2d42.zip",
+        "source": "out/final-cn-20261224-release/tinkerglass-0.5.0-dev-42e835ba.zip",
         "manifest": {
           "schema": 3,
           "sdk": "^1.0.0",
@@ -4241,7 +4241,7 @@
         "file": "riebart_stereodoom-0.1.0.zip",
         "sha256": "36212865c18a344c36561bea8620bd331c9bd75497ff644252b62c4179dc24f1",
         "size": 2635358,
-        "source": "C:/Users/YZA/Documents/deepseek-harness/default-workspace/tinkerglass-cn/out/final-cn-20261224/tinkerglass-0.5.0-dev-91ec2d42.zip",
+        "source": "out/final-cn-20261224-release/tinkerglass-0.5.0-dev-42e835ba.zip",
         "manifest": {
           "$schema": "https://tinkerglass.org/contract/mod.schema.json",
           "schema": 3,
@@ -4520,7 +4520,7 @@
         "file": "screencast-0.6.0.zip",
         "sha256": "db999447da86b9adeac3b4d247ef712911e0126241c4eea46f79969e84aee225",
         "size": 1403812,
-        "source": "C:/Users/YZA/Documents/deepseek-harness/default-workspace/tinkerglass-cn/out/final-cn-20261224/tinkerglass-0.5.0-dev-91ec2d42.zip",
+        "source": "out/final-cn-20261224-release/tinkerglass-0.5.0-dev-42e835ba.zip",
         "manifest": {
           "schema": 3,
           "sdk": "^1.5.0",
@@ -4800,7 +4800,7 @@
         "file": "snow-2.0.1.zip",
         "sha256": "dfd1462e0d3146e45aaf7bef922bade500d2779c5ef07a0238fba545c26a4867",
         "size": 2334536,
-        "source": "C:/Users/YZA/Documents/deepseek-harness/default-workspace/tinkerglass-cn/out/final-cn-20261224/tinkerglass-0.5.0-dev-91ec2d42.zip",
+        "source": "out/final-cn-20261224-release/tinkerglass-0.5.0-dev-42e835ba.zip",
         "manifest": {
           "schema": 3,
           "platforms": {
@@ -4956,7 +4956,7 @@
         "file": "sounds-1.3.1.zip",
         "sha256": "6f7a3f82c71503a6bf596de61464fdfe7f32939512f9cc640d09f43117499757",
         "size": 6533,
-        "source": "C:/Users/YZA/Documents/deepseek-harness/default-workspace/tinkerglass-cn/out/final-cn-20261224/tinkerglass-0.5.0-dev-91ec2d42.zip",
+        "source": "out/final-cn-20261224-release/tinkerglass-0.5.0-dev-42e835ba.zip",
         "manifest": {
           "schema": 3,
           "sdk": "^1.0.0",
@@ -5038,7 +5038,7 @@
         "file": "template-1.0.2.zip",
         "sha256": "4a9498763116a9e17d11c0b1c495d9ce20ccffc97b32238261f411171aba2bf6",
         "size": 4198,
-        "source": "C:/Users/YZA/Documents/deepseek-harness/default-workspace/tinkerglass-cn/out/final-cn-20261224/tinkerglass-0.5.0-dev-91ec2d42.zip",
+        "source": "out/final-cn-20261224-release/tinkerglass-0.5.0-dev-42e835ba.zip",
         "manifest": {
           "schema": 3,
           "platforms": {
@@ -5307,7 +5307,7 @@
         "file": "themes-0.3.0.zip",
         "sha256": "061e6bae191366b4ff9bf5d7073c9856394c9ce433a2a46448e29f5f965d5f2b",
         "size": 3810139,
-        "source": "C:/Users/YZA/Documents/deepseek-harness/default-workspace/tinkerglass-cn/out/final-cn-20261224/tinkerglass-0.5.0-dev-91ec2d42.zip",
+        "source": "out/final-cn-20261224-release/tinkerglass-0.5.0-dev-42e835ba.zip",
         "manifest": {
           "schema": 3,
           "sdk": "^1.6.0",
@@ -5427,7 +5427,7 @@
         "file": "twotoz_analog-0.1.92.zip",
         "sha256": "d4c0114ee2b93afd71da078c4ff0e9a9287fb24b4859191f9c0fecaef2b37500",
         "size": 411373,
-        "source": "C:/Users/YZA/Documents/deepseek-harness/default-workspace/tinkerglass-cn/out/final-cn-20261224/tinkerglass-0.5.0-dev-91ec2d42.zip",
+        "source": "out/final-cn-20261224-release/tinkerglass-0.5.0-dev-42e835ba.zip",
         "manifest": {
           "schema": 3,
           "id": "twotoz_analog",
@@ -5558,7 +5558,7 @@
         "file": "zoladkow_dvraudio-0.4.0.zip",
         "sha256": "586590d57fd5ec80dc947d361fd0333f85fec100f3a3afad0ed7936359012102",
         "size": 189824,
-        "source": "C:/Users/YZA/Documents/deepseek-harness/default-workspace/tinkerglass-cn/out/final-cn-20261224/tinkerglass-0.5.0-dev-91ec2d42.zip",
+        "source": "out/final-cn-20261224-release/tinkerglass-0.5.0-dev-42e835ba.zip",
         "manifest": {
           "$schema": "https://tinkerglass.org/contract/mod.schema.json",
           "schema": 3,
