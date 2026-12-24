@@ -23,14 +23,14 @@ const goggles = ({ manifest }: { manifest?: Manifest }): string =>
 export function versionOptions(
   releases: (Pick<KnownMod, "tag" | "version" | "sha256"> & { yanked?: string; manifest?: Manifest })[],
   isInstalled: (release: Pick<KnownMod, "tag" | "sha256">) => boolean, local?: { manifest?: Manifest },
-  language?: (version: string) => string | undefined,
+  language?: (version: string, manifest?: Manifest) => string | undefined,
 ): VersionOption[] {
   const latest = releases.find((mod) => mod.yanked === undefined && !prerelease(mod.version));
   const options = releases.map((mod): VersionOption => {
     const notes = [mod === latest ? "latest" : "", isInstalled(mod) ? "installed" : ""].filter(Boolean);
     const variants = releases.filter((other) => other.tag === mod.tag).map(goggles);
     const variant = variants.length < 2 ? "" : ` · ${goggles(mod) && new Set(variants).size === variants.length ? goggles(mod) : mod.sha256}`;
-    const lang = language?.(mod.version);
+    const lang = language?.(mod.version, mod.manifest);
     return { value: modVariantKey(mod), label: `v${mod.version}${notes.length ? ` (${notes.join(", ")})` : ""}${variant}${lang ? ` · ${lang}` : ""}` };
   });
   if (local) options.push({ value: LOCAL_VERSION, label: local.manifest ? `v${local.manifest.version} (local)` : "Local checkout" });

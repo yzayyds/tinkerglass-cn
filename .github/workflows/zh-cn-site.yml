@@ -49,18 +49,20 @@ jobs:
           fi
       - run: pnpm install --frozen-lockfile
       - name: Localization tests
-        run: pnpm exec tsx --test host/web/test/zh-cn.test.ts
+        run: pnpm exec tsx --test host/web/test/zh-cn.test.ts host/web/test/localized-archive.test.ts
       - name: Typecheck
         run: pnpm typecheck
       - name: Check Chinese device fonts and table
         run: pnpm zh:device:check
       - name: Build the Chinese bundle with all localized plugins
         run: pnpm tg dev build --no-cache
+      - name: Build the Chinese N3 bundle with all localized plugins
+        run: pnpm tg dev build --no-cache --platform=zv300
       - name: Configure GitHub Pages
         id: pages
         uses: actions/configure-pages@v5
       - name: Build the Chinese static site
-        run: pnpm tg web --build --allow-localized-bundle --base="${{ steps.pages.outputs.base_path || '/' }}" --bundle="$(ls out/tinkerglass-*.zip)"
+        run: pnpm tg web --build --allow-localized-bundle --base="${{ steps.pages.outputs.base_path || '/' }}" --bundle="$(ls out/tinkerglass-*.zip | paste -sd, -)"
         env:
           # Set the repository variable TG_MOD_PROXY_URL when a self-hosted
           # Chinese marketplace proxy is ready. Otherwise use the same public
@@ -90,7 +92,7 @@ jobs:
           fi
       - name: Build the Cloudflare Pages site
         if: steps.cloudflare.outputs.ok == 'true'
-        run: pnpm tg web --build --allow-localized-bundle --bundle="$(ls out/tinkerglass-*.zip)"
+        run: pnpm tg web --build --allow-localized-bundle --bundle="$(ls out/tinkerglass-*.zip | paste -sd, -)"
         env:
           VITE_TG_MOD_PROXY: ${{ vars.TG_MOD_PROXY_URL || 'https://api.tinkerglass.org' }}
           VITE_TG_REPO: ${{ github.server_url }}/${{ github.repository }}

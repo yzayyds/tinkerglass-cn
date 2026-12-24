@@ -38,7 +38,7 @@
   import ChineseGuide from "./ChineseGuide.svelte";
   import { chineseLabels, pluginGuide, type ChineseState, type UserFit } from "#web/plugin-guide.ts";
   import { localizedDeploy } from "#web/test-bundle.ts";
-  import { localizedArchive } from "#web/localized-versions.ts";
+  import { hasLocalizedVersion, localizedArchive } from "#web/localized-versions.ts";
 
   type LocalMod = { id: string; directory: string; manifest?: Manifest };
   let {
@@ -142,23 +142,30 @@
     for (const [id, versions] of Object.entries(localizedArchive.releases)) {
       const base = anchor.get(id);
       if (!base) continue;
-      for (const [version, entry] of Object.entries(versions)) {
+      for (const [version, platforms] of Object.entries(versions)) {
         if (seen.get(id)?.has(version)) continue;
-        if (!compatibleManifest(entry.manifest, platform, firmwareVersion, browseAllWhenDisconnected, sdk)) continue;
-        if (activeDevice !== "all" && !supportsPlatform(entry.manifest, activeDevice)) continue;
-        archivedOnly.push({
-          ...base,
-          tag: `v${version}`,
-          sha256: entry.sha256,
-          version,
-          name: entry.manifest.name,
-          summary: entry.manifest.summary ?? "",
-          manifest: entry.manifest,
-          downloads: 0,
-          stars: null,
-          attestations: 0,
-          yanked: undefined,
-        });
+        for (const [archivePlatform, entry] of Object.entries(platforms)) {
+          if (activeDevice !== "all" && archivePlatform !== activeDevice) continue;
+          if (!entry.manifest.platforms?.[archivePlatform]) continue;
+          const manifest = {
+            ...entry.manifest,
+            platforms: { [archivePlatform]: entry.manifest.platforms[archivePlatform] },
+          };
+          if (!compatibleManifest(manifest, platform, firmwareVersion, browseAllWhenDisconnected, sdk)) continue;
+          archivedOnly.push({
+            ...base,
+            tag: `v${version}`,
+            sha256: entry.sha256,
+            version,
+            name: manifest.name,
+            summary: manifest.summary ?? "",
+            manifest,
+            downloads: 0,
+            stars: null,
+            attestations: 0,
+            yanked: undefined,
+          });
+        }
       }
     }
     return [...available, ...archivedOnly];
@@ -387,8 +394,19 @@
   // a card switched to its local checkout installs the user's own build, not the untrusted release
   const shownUntrusted = (item: ListedMod) =>
     isUntrustedItem(item) && !(item.kind === "remote" && item.local && localActive(item.mod.id));
+  function guideForRelease(id: string, version: string, manifest?: Manifest) {
+    if (manifest?.schema === 3) {
+      const supported = Object.keys(manifest.platforms);
+      const platform = activeDevice === "all"
+        ? supported.find((candidate) => hasLocalizedVersion(id, version, candidate))
+        : activeDevice;
+      return pluginGuide(id, version, platform && hasLocalizedVersion(id, version, platform) ? platform : "__none__");
+    }
+    return pluginGuide(id, version);
+  }
   function guideOf(item: ListedMod) {
     if (item.kind === "local") return pluginGuide(item.mod.id, item.mod.manifest?.version);
+    if (item.kind === "remote") return guideForRelease(item.mod.id, item.mod.version, item.mod.manifest);
     return pluginGuide(item.mod.id, item.mod.version);
   }
   const visible = $derived(
@@ -470,7 +488,7 @@
     const presetDependencies = new Set<string>();
     for (const item of releaseItems) {
       if (item.kind !== "remote" || item.mod.yanked !== undefined) continue;
-      const itemGuide = pluginGuide(item.mod.id, item.mod.version);
+      const itemGuide = guideForRelease(item.mod.id, item.mod.version, item.mod.manifest);
       if (itemGuide?.chinese !== "verified" || itemGuide.fit !== "recommended") continue;
       for (const id of requiredIds(item.mod.manifest)) if (!id.startsWith("core.")) presetDependencies.add(id);
     }
@@ -482,7 +500,7 @@
     }
     if (onselect) for (const item of releaseItems) {
       if (item.kind !== "remote" || item.mod.yanked !== undefined) continue;
-      const itemGuide = pluginGuide(item.mod.id, item.mod.version);
+      const itemGuide = guideForRelease(item.mod.id, item.mod.version, item.mod.manifest);
       if (itemGuide?.chinese !== "verified" || (itemGuide.fit !== "recommended" && !presetDependencies.has(item.mod.id))) continue;
       const key = modSelectionKey(item.mod);
       if (localizedPreselected.has(key)) continue;
@@ -525,7 +543,7 @@
       const candidates = releaseItems.filter((item) => item.kind === "remote" &&
         item.mod.id === id && item.mod.yanked === undefined);
       const choice = candidates.find((item) => item.kind === "remote" &&
-        pluginGuide(id, item.mod.version)?.chinese === "verified") ?? candidates[0];
+        guideForRelease(id, item.mod.version, item.mod.manifest)?.chinese === "verified") ?? candidates[0];
       if (choice?.kind === "remote" && onselect) untrack(() => onselect(choice.mod, false));
       else if (onselectLocal && localMods.some((item) => item.id === id)) untrack(() => onselectLocal(id));
     }
@@ -854,7 +872,8 @@
             `${item.mod.source.url}\0${item.mod.id}\0${modVariantKey(release)}`,
           ),
         localizedDeploy ? undefined : item.local,
-        (version) => pluginGuide(item.mod.id, version)?.chinese === "verified" ? "已汉化（中文版）" : "未汉化（英文原版）",
+        (version, manifest) => guideForRelease(item.mod.id, version, manifest)?.chinese === "verified"
+          ? "已汉化（中文版）" : "未汉化（英文原版）",
       )}
       versionValue={localSelected
         ? LOCAL_VERSION

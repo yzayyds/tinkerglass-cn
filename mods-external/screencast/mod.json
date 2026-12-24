@@ -6,11 +6,6 @@
   "version": "0.6.0",
   "summary": "Watch the drone's video on a PC over USB or the network.",
   "description": "Sends the goggles' own H.264 liveview stream (drone video and OSD), or the drone's camera picture as raw NV12 frames without OSD, to a PC, to watch or record it: as a stream over the tinkerglass link (USB or ADB), or over the network while the Network mod's link is up (switch Network on first; Screen Cast does not start it). The network stream has no password or encryption: anyone on that network can watch it. It reads the streams from DJI's media data service as a receiver, and never writes to DJI's files. Start it with tg screencast (tg screencast --serve for the network) or from this panel; the menu entry starts it and, started again, stops it.",
-  "images": [
-    "docs/screenshots/home1.png",
-    "docs/screenshots/home2.png",
-    "docs/screenshots/settings1.png"
-  ],
   "authors": [
     "rodrigoniebla-cyber"
   ],

@@ -11,13 +11,15 @@ export type LocalizedArchiveEntry = {
 
 export const localizedArchive = archive as {
   version: number;
-  releases: Record<string, Record<string, LocalizedArchiveEntry>>;
+  releases: Record<string, Record<string, Record<string, LocalizedArchiveEntry>>>;
 };
 
-export function localizedVersions(id: string): string[] {
-  return Object.keys(localizedArchive.releases[id] ?? {});
+export function localizedVersions(id: string, platform?: string): string[] {
+  const versions = localizedArchive.releases[id] ?? {};
+  return Object.keys(versions).filter((version) => !platform || !!versions[version][platform]);
 }
 
-export function hasLocalizedVersion(id: string, version: string): boolean {
-  return Object.hasOwn(localizedArchive.releases[id] ?? {}, version.replace(/^v/, ""));
+export function hasLocalizedVersion(id: string, version: string, platform?: string): boolean {
+  const platforms = localizedArchive.releases[id]?.[version.replace(/^v/, "")];
+  return !!platforms && (platform ? !!platforms[platform] : Object.keys(platforms).length > 0);
 }

@@ -6,18 +6,6 @@
   "version": "0.9.0",
   "summary": "Analog 5.8 GHz video, received by the goggles' own radio.",
   "description": "Analog video via the goggles' own O4 radio, no receiver module. Combines all four antennas (maximum-ratio combining) for a steadier picture on weak links. Band search lists active channels. Adds ANALOG to the Select Aircraft menu. Stable on Goggles 3 (firmware 01.00.1600), new on Goggles N3 (01.00.0900).",
-  "images": [
-    "docs/screenshots/aircraft-list.png",
-    "docs/screenshots/bottom-menu.png",
-    "docs/screenshots/channel-list.png",
-    "docs/screenshots/channel-matrix.png",
-    "docs/screenshots/noise.png",
-    "docs/screenshots/settings-search.png",
-    "docs/screenshots/settings1.png",
-    "docs/screenshots/settings2.png",
-    "docs/screenshots/settings3.png",
-    "docs/screenshots/spectrum.png"
-  ],
   "authors": [
     {
       "name": "MacieGx",

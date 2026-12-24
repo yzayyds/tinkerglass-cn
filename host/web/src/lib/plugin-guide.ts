@@ -61,13 +61,13 @@ export const fitNotes: Record<UserFit, string> = {
   avoid: "测试、开发或底层维护用途；普通用户不需要安装。",
 };
 
-export function pluginGuide(id: string, version?: string): PluginGuide | undefined {
+export function pluginGuide(id: string, version?: string, platform?: string): PluginGuide | undefined {
   const known = guide[id];
   // New plugins appear in the official catalog without a Chinese review.
   // Surface them immediately as untranslated and on-demand until reviewed.
   if (!known) return { chinese: "pending", fit: "optional" };
   if (known.chinese === "verified" && version && testedVersions[id] &&
-      !hasLocalizedVersion(id, version)) {
+      !hasLocalizedVersion(id, version, platform)) {
     // The official catalog is fetched live. A newer release keeps its
     // usefulness label, but its translation is not yet verified for this UI.
     return { ...known, chinese: "pending", outdated: true };

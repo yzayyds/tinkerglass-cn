@@ -1,13 +1,17 @@
 {
   "schema": 3,
-  "platforms": { "zv902": "1.0.1600" },
+  "platforms": {
+    "zv902": "1.0.1600"
+  },
   "sdk": "^1.0.0",
   "id": "snow",
   "name": "Snow",
   "version": "2.0.1",
   "summary": "30 fps Snow, Xmas, Rain & Confetti overlay for DJI Goggles 3 with zero-flicker drifts, menu scroll avalanches, and IMU head-tracking.",
   "description": "Draws a lightweight 30 fps Snow, Xmas, Rain, or Confetti overlay over the DJI Goggles 3 UI via zero-flicker two-layer direct scanout front-buffer patching with 0 Embedded Wizard redraws, 100% joystick passthrough, and 0 eMMC flash writes. Snowdrifts accumulate, gently melt over time, slide smoothly with menu navigation in both tinkerglass and stock DJI menus, and avalanche when windows close, menus flick rapidly, or you shake your head with optional core.hub IMU head-tracking.",
-  "authors": ["kalabayevaltair"],
+  "authors": [
+    "kalabayevaltair"
+  ],
   "license": "AGPL-3.0-or-later",
   "links": {
     "source": "https://github.com/kalabayevaltair/tinkerglass-mod-snow",
@@ -15,27 +19,38 @@
   },
   "maturity": "alpha",
   "default": false,
-  "requires": { "core.display": "^1.0.0" },
+  "requires": {
+    "core.display": "^1.0.0"
+  },
   "capabilities": [
     "draws a non-interactive snow layer directly on the GUI scanout framebuffer with reverse-order pixel restore",
     "reads visible UI bounds and popup pixels in RAM to accumulate snowdrifts",
     "optionally subscribes to core.hub IMU attitude for head-tracked wind sway, pitch modulation, and shake avalanches"
   ],
-  "images": [
-    "docs/goggles_v120_xmas.png",
-    "docs/goggles_v120_rain.png",
-    "docs/goggles_v120_confetti.png",
-    "docs/goggles_v110_dji_menu.png"
-  ],
   "build": {
     "preload": {
-      "src": ["snow.c", "snow_sim.c", "snow_mask.c", "snow_render.c", "snow_patch.c", "snow_imu.c"],
-      "cflags": ["-Wall", "-Wextra"]
+      "src": [
+        "snow.c",
+        "snow_sim.c",
+        "snow_mask.c",
+        "snow_render.c",
+        "snow_patch.c",
+        "snow_imu.c"
+      ],
+      "cflags": [
+        "-Wall",
+        "-Wextra"
+      ]
     },
     "bins": {
       "snow_ctl": {
-        "src": ["snow_ctl.c"],
-        "cflags": ["-Wall", "-Wextra"]
+        "src": [
+          "snow_ctl.c"
+        ],
+        "cflags": [
+          "-Wall",
+          "-Wextra"
+        ]
       }
     }
   },
@@ -45,7 +60,9 @@
       "page_label": "Shake / Clear snow",
       "subtitle": "Drop all accumulated drifts",
       "run": "snow_ctl",
-      "args": ["shake"],
+      "args": [
+        "shake"
+      ],
       "priority": 100,
       "kind": "action"
     }
@@ -62,7 +79,11 @@
       "type": "enum",
       "label": "Density",
       "default": "Normal",
-      "options": ["Light", "Normal", "Blizzard"],
+      "options": [
+        "Light",
+        "Normal",
+        "Blizzard"
+      ],
       "live": true,
       "help": "Number of falling snowflakes."
     },
@@ -70,7 +91,11 @@
       "type": "enum",
       "label": "Wind",
       "default": "Breeze",
-      "options": ["Calm", "Breeze", "Gusts"],
+      "options": [
+        "Calm",
+        "Breeze",
+        "Gusts"
+      ],
       "live": true,
       "help": "Horizontal drift and wind gusts."
     },
@@ -78,7 +103,11 @@
       "type": "enum",
       "label": "Accumulation",
       "default": "High",
-      "options": ["Off", "Low", "High"],
+      "options": [
+        "Off",
+        "Low",
+        "High"
+      ],
       "live": true,
       "help": "Maximum height of snowdrifts on windows and text."
     },
@@ -86,7 +115,12 @@
       "type": "enum",
       "label": "Theme",
       "default": "Snow",
-      "options": ["Snow", "Xmas", "Rain", "Confetti"],
+      "options": [
+        "Snow",
+        "Xmas",
+        "Rain",
+        "Confetti"
+      ],
       "live": true,
       "help": "Snowflakes, Xmas pixel sprites, slanted Rain with ledge splashes, or tumbling Confetti."
     },

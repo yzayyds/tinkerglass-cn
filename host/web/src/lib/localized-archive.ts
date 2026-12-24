@@ -7,10 +7,11 @@ import { localizedArchive } from "./localized-versions.ts";
  * identity, but the installer swaps in this reviewed Chinese archive instead
  * of downloading the English official one.
  */
-export async function loadLocalizedArchive(id: string, version: string, resolveUrl: (path: string) => string): Promise<LocalModRelease> {
+export async function loadLocalizedArchive(id: string, version: string, platform: string,
+  resolveUrl: (path: string) => string): Promise<LocalModRelease> {
   const clean = version.replace(/^v/, "");
-  const entry = localizedArchive.releases[id]?.[clean];
-  if (!entry) throw new Error(`${id} ${version}: no archived Chinese build`);
+  const entry = localizedArchive.releases[id]?.[clean]?.[platform];
+  if (!entry) throw new Error(`${id} ${version} (${platform}): no archived Chinese build`);
   const url = resolveUrl(`localized-archive/${entry.file}`);
   const response = await fetch(url, { cache: "force-cache" });
   if (!response.ok) throw new Error(`${id} ${version}: archived Chinese build unavailable (HTTP ${response.status})`);

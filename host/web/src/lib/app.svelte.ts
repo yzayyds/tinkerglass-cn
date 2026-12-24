@@ -1053,8 +1053,9 @@ class App {
             mod.manifest.id === selection.id && mod.manifest.version === selection.version)
         : undefined;
       if (localized) local.push(await localBuildRelease(bundle, localized));
-      else if (localizedDeploy && selection.version && hasLocalizedVersion(selection.id, selection.version)) {
-        local.push(await loadLocalizedArchive(selection.id, selection.version, (path) => (asset as (p: string) => string)(path)));
+      else if (localizedDeploy && selection.version && hasLocalizedVersion(selection.id, selection.version, this.fw?.platform ?? targetPlatform())) {
+        local.push(await loadLocalizedArchive(selection.id, selection.version, this.fw?.platform ?? targetPlatform(),
+          (path) => (asset as (p: string) => string)(path)));
       }
       else officialSelections.push(selection);
     }

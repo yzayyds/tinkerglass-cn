@@ -6,11 +6,6 @@
   "version": "0.4.1",
   "summary": "Lap times from the OverLap iPhone app (camera, FPVGate or RotorHazard) over the live video.",
   "description": "Shows the lap times of the OverLap iPhone app over the live FPV feed: the last lap, the gap to your best, new bests in mint, the Land call, and the race's result once it is saved (best lap against your PB, total, average, best 3, spread, a bar per lap).\n\nHow it works: the OverLap app on your iPhone is the lap timer. It times the laps itself, with the phone's camera at the gate, or takes them from an FPVGate or RotorHazard timer it is connected to. The app then sends each update to the goggles over Wi-Fi, and this mod draws the card on the overlay plane, under DJI's own OSD.\n\nThe mod does not time anything and does not talk to FPVGate or RotorHazard: it only shows what the iPhone app sends. So you need the OverLap app (free on the App Store), with its race screen open, on the same Wi-Fi as the goggles (the Network mod's hotspot, or a network the goggles joined). If you use FPVGate or RotorHazard, connect it to the app (Settings › At the field), not to the goggles.\n\nTurn Network on, then OverLap, and open the race screen in the app.",
-  "images": [
-    "docs/images/lap-best.jpg",
-    "docs/images/race-done.jpg",
-    "docs/images/lap-slower.jpg"
-  ],
   "authors": [
     {
       "name": "OverLap",

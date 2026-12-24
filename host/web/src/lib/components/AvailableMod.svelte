@@ -9,6 +9,7 @@
   import { modIcon } from "#web/mod-icons.ts";
   import ModFacts from "./ModFacts.svelte";
   import { pluginGuide, chineseLabels, fitLabels } from "#web/plugin-guide.ts";
+  import { hasLocalizedVersion } from "#web/localized-versions.ts";
   import VersionSelect from "./VersionSelect.svelte";
 
   let { id, manifest, version, source, tag, versions = [], versionValue = "", onversion, repositories = [], repository = "", onrepository, stars = null, downloads = null, attestations = null, trust, origin, replaces, migration, yanked, update, local = false, selected = false, disabled = false, onselect, detailHref, children }: {
@@ -47,7 +48,14 @@
 
   const icon = $derived(modIcon(id));
   const name = $derived(manifest?.name ?? id);
-  const guide = $derived(pluginGuide(id, manifest?.version ?? version));
+  const guide = $derived.by(() => {
+    const v = manifest?.version ?? version;
+    if (manifest?.schema === 3 && v) {
+      const platform = Object.keys(manifest.platforms).find((candidate) => hasLocalizedVersion(id, v, candidate)) ?? "__none__";
+      return pluginGuide(id, v, platform);
+    }
+    return pluginGuide(id, v);
+  });
 </script>
 
 <article class="available" class:selected class:update={!!update}>
