@@ -5,7 +5,7 @@ import { modSource } from "../../core/src/mod/source.ts";
 import type { Bundle } from "../../core/src/bundle.ts";
 import type { InstalledMods } from "../../core/src/mod/installed.ts";
 import type { KnownMod } from "../../core/src/mod/proxy.ts";
-import { availableUpdates, catalogChoices, catalogReleases, compatibleManifest, compatibleReleases, filterMods, isInstalledRelease, isLegacyMod, isUntrustedItem, marketplaceSelection, needsReplacement, mergeRepositories, modSelectionKey, modVariantKey, replacedOwner, repositoryOptions, sourceLabel, spdxLicenseUrl, versionOptions, type ListedMod } from "../src/lib/mod-catalog.ts";
+import { availableUpdates, catalogChoices, catalogReleases, compatibleManifest, compatibleReleases, dependencySatisfied, filterMods, isInstalledRelease, isLegacyMod, isUntrustedItem, marketplaceSelection, needsReplacement, mergeRepositories, modSelectionKey, modVariantKey, pickDependencyRelease, replacedOwner, repositoryOptions, sourceLabel, spdxLicenseUrl, versionOptions, type ListedMod } from "../src/lib/mod-catalog.ts";
 import { changeAction, platformAction, reviewWarnings } from "../src/lib/mod-review.ts";
 import { loadModDetails, type ModDetailsTarget } from "../src/lib/mod-details.ts";
 import { highlightJson } from "../src/lib/json-highlight.ts";
@@ -50,6 +50,16 @@ test("version options mark the latest and installed releases and append the loca
   const origin: ListedMod = { kind: "remote", mod: newest, local: { id: "alpha", directory: "alpha" } };
   assert.equal(filterMods([origin], "", "local", "all", "name").length, 1);
   assert.equal(filterMods([origin], "", "remote", "all", "name").length, 1);
+});
+
+test("dependency selection respects SemVer constraints and keeps the newest compatible release", () => {
+  const network = [{ version: "0.4.0" }, { version: "0.3.2" }, { version: "0.3.1" }, { version: "0.3.0" }];
+  assert.equal(dependencySatisfied("0.4.0", ["^0.3.0"]), false);
+  assert.equal(dependencySatisfied("0.3.2", ["^0.3.0"]), true);
+  assert.equal(pickDependencyRelease(network, ["^0.3.0"])?.version, "0.3.2");
+  assert.equal(pickDependencyRelease(network, [])?.version, "0.4.0", "without constraints keep the newest");
+  assert.equal(pickDependencyRelease(network, ["^0.3.0", ">=0.3.1 <0.4.0"])?.version, "0.3.2");
+  assert.equal(pickDependencyRelease(network, ["^0.3.0", ">=0.4.0"]), undefined, "conflicting dependents do not get an incompatible pick");
 });
 
 test("catalog filters and sorts metadata without treating missing stars as zero", () => {

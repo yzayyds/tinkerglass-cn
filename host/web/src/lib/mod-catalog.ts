@@ -37,6 +37,17 @@ export function versionOptions(
   return options;
 }
 
+/** Whether a version satisfies every selected dependent's SemVer range. */
+export function dependencySatisfied(version: string, ranges: readonly string[]): boolean {
+  return valid(version) === version && ranges.every((range) => satisfies(version, range));
+}
+
+/** Pick the newest candidate satisfying every selected dependent's SemVer range. */
+export function pickDependencyRelease<T extends Pick<KnownMod, "version">>(candidates: readonly T[], ranges: readonly string[]): T | undefined {
+  if (!ranges.length) return candidates[0];
+  return candidates.find((candidate) => dependencySatisfied(candidate.version, ranges));
+}
+
 export const modSelectionKey = (mod: Pick<KnownMod, "source" | "id">) => `${mod.source.url}\0${mod.id}`;
 export const modVariantKey = (mod: Pick<KnownMod, "tag" | "sha256">) => `${mod.tag}:${mod.sha256}`;
 

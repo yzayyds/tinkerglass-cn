@@ -4,7 +4,7 @@
   import { app } from "#web/app.svelte.ts";
   import { PREVIEW_PR } from "#web/site.ts";
   import { device, targetPlatform } from "#core/contract.ts";
-  import { requiredIds, supportsPlatform, type Manifest, type ModMaturity } from "#core/mod/manifest.ts";
+  import { supportsPlatform, type Manifest, type ModMaturity } from "#core/mod/manifest.ts";
   import type { InstalledMod } from "#core/mod/installed.ts";
   import {
     listKnownMods,
@@ -16,6 +16,7 @@
     catalogChoices,
     catalogReleases,
     compatibleManifest,
+    dependencySatisfied,
     filterMods,
     isInstalledRelease,
     needsReplacement,
@@ -23,6 +24,7 @@
     mergeRepositories,
     modSelectionKey,
     modVariantKey,
+    pickDependencyRelease,
     replacedOwner,
     repositoryOptions,
     sourceLabel,
@@ -494,17 +496,25 @@
   $effect(() => {
     if (!preselectLocalized || loading || error) return;
     const presetDependencies = new Set<string>();
+    const dependencyRanges = new Map<string, string[]>();
+    const require = (manifest: Manifest) => {
+      for (const [id, range] of Object.entries(manifest.requires ?? {})) {
+        if (id.startsWith("core.")) continue;
+        presetDependencies.add(id);
+        dependencyRanges.set(id, [...(dependencyRanges.get(id) ?? []), range]);
+      }
+    };
     for (const item of releaseItems) {
       if (item.kind !== "remote" || item.mod.yanked !== undefined) continue;
       const itemGuide = guideForRelease(item.mod.id, item.mod.version, item.mod.manifest);
       if (itemGuide?.chinese !== "verified" || itemGuide.fit !== "recommended") continue;
-      for (const id of requiredIds(item.mod.manifest)) if (!id.startsWith("core.")) presetDependencies.add(id);
+      require(item.mod.manifest);
     }
     for (const local of localMods) {
       if (releaseItems.some((item) => item.kind === "remote" && item.mod.id === local.id && item.mod.version === local.manifest?.version)) continue;
       const localGuide = pluginGuide(local.id, local.manifest?.version);
       if (localGuide?.chinese !== "verified" || localGuide.fit !== "recommended" || !local.manifest) continue;
-      for (const id of requiredIds(local.manifest)) if (!id.startsWith("core.")) presetDependencies.add(id);
+      require(local.manifest);
     }
     if (onselect) for (const item of releaseItems) {
       if (item.kind !== "remote" || item.mod.yanked !== undefined) continue;
@@ -513,7 +523,8 @@
       const key = modSelectionKey(item.mod);
       if (localizedPreselected.has(key)) continue;
       localizedPreselected.add(key);
-      if (!untrack(() => itemSelected(item))) untrack(() => onselect(item.mod, false));
+      const compatible = pickDependencyRelease(versionsFor(item.mod), dependencyRanges.get(item.mod.id) ?? []) ?? item.mod;
+      if (!untrack(() => itemSelected(item))) untrack(() => onselect(compatible, false));
     }
     // A few localized plugins are not listed by the official catalog API
     // (currently Clock dgalants_clock and StereoDoom). Keep them available as
@@ -537,23 +548,33 @@
       const id = key.split("\0").at(-1);
       if (id) chosen.add(id);
     }
-    const needed = new Set<string>();
+    const needed = new Map<string, string[]>();
     for (const item of releaseItems) {
       if (item.kind !== "remote" || !chosen.has(item.mod.id)) continue;
-      for (const id of requiredIds(item.mod.manifest)) if (!id.startsWith("core.")) needed.add(id);
+      for (const [id, range] of Object.entries(item.mod.manifest.requires ?? {})) {
+        if (id.startsWith("core.")) continue;
+        needed.set(id, [...(needed.get(id) ?? []), range]);
+      }
     }
     for (const local of localMods) {
       if (!chosen.has(local.id) || !local.manifest) continue;
-      for (const id of requiredIds(local.manifest)) if (!id.startsWith("core.")) needed.add(id);
+      for (const [id, range] of Object.entries(local.manifest.requires ?? {})) {
+        if (id.startsWith("core.")) continue;
+        needed.set(id, [...(needed.get(id) ?? []), range]);
+      }
     }
-    for (const id of needed) {
-      if (chosen.has(id)) continue;
-      const candidates = releaseItems.filter((item) => item.kind === "remote" &&
-        item.mod.id === id && item.mod.yanked === undefined);
-      const choice = candidates.find((item) => item.kind === "remote" &&
-        guideForRelease(id, item.mod.version, item.mod.manifest)?.chinese === "verified") ?? candidates[0];
-      if (choice?.kind === "remote" && onselect) untrack(() => onselect(choice.mod, false));
-      else if (onselectLocal && localMods.some((item) => item.id === id)) untrack(() => onselectLocal(id));
+    for (const [id, ranges] of needed) {
+      const item = releaseItems.find((candidate) => candidate.kind === "remote" && candidate.mod.id === id && candidate.mod.yanked === undefined);
+      if (item?.kind !== "remote") {
+        if (onselectLocal && localMods.some((local) => local.id === id)) untrack(() => onselectLocal(id));
+        continue;
+      }
+      // A previously selected newer version (for example Network 0.4.0)
+      // may not satisfy Screen Cast's ^0.3.0. Keep the dependency checked,
+      // but move it to the newest release satisfying every selected range.
+      if (chosen.has(id) && dependencySatisfied(item.mod.version, ranges)) continue;
+      const choice = pickDependencyRelease(versionsFor(item.mod), ranges);
+      if (choice && onselect) untrack(() => onselect(choice, false));
     }
   });
   function migration(
