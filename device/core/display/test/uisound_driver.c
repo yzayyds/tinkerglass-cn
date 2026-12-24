@@ -41,6 +41,9 @@ int main(void) {
 
     struct sockaddr_un a = { .sun_family = AF_UNIX };
     assert(snprintf(a.sun_path, sizeof a.sun_path, "%s", path) < (int)sizeof a.sun_path);
+    /* a popup frame's datagram: no sound, and not an invalid request */
+    assert(sendto(ui.sound_fd, "f", 1, 0, (struct sockaddr *)&a, sizeof a) == 1);
+    assert(ui_sound_poll(server, play) == 0 && nheard == 7);
     assert(sendto(ui.sound_fd, "x", 1, 0, (struct sockaddr *)&a, sizeof a) == 1);
     assert(sendto(ui.sound_fd, "mm", 2, 0, (struct sockaddr *)&a, sizeof a) == 2);
     assert(ui_sound_poll(server, play) == 2 && nheard == 7);

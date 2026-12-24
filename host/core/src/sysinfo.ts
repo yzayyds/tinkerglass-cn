@@ -21,6 +21,8 @@ export interface Disk {
 export interface SystemInfo {
   memory: Memory | null;
   disks: Disk[];
+  /** KB tinkerglass takes, by partition; empty when not asked for or unknown */
+  own?: Record<string, number>;
 }
 
 const MARK = "@@df";
@@ -88,10 +90,42 @@ export function parseSystemInfo(out: string): SystemInfo {
   return { memory: parseMeminfo(mem), disks: storageDisks(at < 0 ? [] : parseDf(out.slice(at + MARK.length))) };
 }
 
-/** "1.2 GB", "340 MB" from kilobytes */
+/** What a partition holds, "" for one we do not know. Seen on a Goggles 3; /vendor and /data are worded for the N3 too. */
+export function storagePurpose(mount: string): string {
+  switch (mount) {
+    case "/data": return "Settings and data of DJI and the mods";
+    case "/vendor": return "Radio firmware, drivers and mods";
+    case "/system": return "DJI's software, read-only and always nearly full";
+    case "/cache": return "Scratch space for firmware updates";
+    case "/blackbox": return "DJI's flight and system logs";
+    case "/blackbox/upgrade": return "Staged firmware updates";
+    case "/cali": return "Radio calibration";
+    case "/factory_data": return "Factory data of these goggles";
+    case "/mnt/media_rw/emulated": return "Internal recordings";
+    default: return "";
+  }
+}
+
+/** `du -k` lines as KB per partition, by the first part of the path */
+export function parseDu(out: string): Record<string, number> {
+  const kb: Record<string, number> = {};
+  for (const m of out.matchAll(/^(\d+)\s+(\/[^/\s]+)/gm)) kb[m[2]] = (kb[m[2]] ?? 0) + Number(m[1]);
+  return kb;
+}
+
+/** File sizes next to free space, without a verdict: an install needs room for more than its files,
+ *  and may remove old versions or replace files in place. */
+export function storageEstimate(bytes: { vendor: number; data: number }, disks: Disk[]) {
+  return (["vendor", "data"] as const).filter((key) => bytes[key] > 0).map((key) => {
+    const mount = "/" + key;
+    return { mount, sizeKb: Math.ceil(bytes[key] / 1024), freeKb: disks.find((d) => d.mount === mount)?.freeKb };
+  });
+}
+
+/** "1.2 GB", "340 MB", "9.4 MB" from kilobytes; rounds like the goggles' Info page (size_text in settings.c) */
 export function formatKb(kb: number): string {
-  const mb = kb / 1024;
-  if (mb >= 1024 * 100) return `${Math.round(mb / 1024)} GB`;
-  if (mb >= 1024) return `${(mb / 1024).toFixed(1)} GB`;
-  return `${Math.round(mb)} MB`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let u = 0;
+  for (; kb >= 1024 && u < units.length - 1; u++) kb /= 1024;
+  return `${kb.toFixed(kb > 0 && kb < 10 ? 1 : 0)} ${units[u]}`;
 }

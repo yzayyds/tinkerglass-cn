@@ -23,6 +23,11 @@
 #define SNOW_DRIFT_MAX_PX  65536   /* 64K persistent drift pixels */
 #define SNOW_DRIFT_HT_SIZE 131072  /* 128K open-addressing hash buckets (load <= 0.5) */
 #define SNOW_DYN_MAX_PX    65536   /* 64K moving particle pixels */
+#define SNOW_MAX_EXCL      4
+
+typedef struct snow_excl_rect {
+    int16_t x0, y0, x1, y1; /* half-open [x0, x1) x [y0, y1) */
+} snow_excl_rect;
 
 typedef struct snow_drift_px {
     uint32_t offset; /* y * stride + x */
@@ -45,12 +50,21 @@ typedef struct snow_patch_state {
     uint32_t last_drift_epoch;
     uint32_t drift_count;
     uint32_t dyn_count;
+    uint8_t  excl_count;
+    uint32_t excl_hash;
+    uint32_t last_excl_hash;
+    snow_excl_rect excl[SNOW_MAX_EXCL];
     snow_drift_px drift[SNOW_DRIFT_MAX_PX];
     uint32_t drift_ht[SNOW_DRIFT_HT_SIZE]; /* 0 = empty, else (index + 1) */
     snow_saved_px dyn[SNOW_DYN_MAX_PX];
 } snow_patch_state;
 
 void snow_patch_init(snow_patch_state *st);
+
+/* Update active half-open exclusion rects (e.g. Health Bar, Lookup glow/reticle).
+ * Changing exclusions triggers drift sync on the next snow_patch_stamp() so any
+ * persistent drifts inside newly excluded rects are restored cleanly bit-for-bit. */
+void snow_patch_set_exclusions(snow_patch_state *st, const snow_excl_rect *rects, int count);
 
 /* Restore all dynamic particles and persistent drifts in reverse order so the
  * framebuffer matches the exact original clean pixels bit-for-bit. */

@@ -5,7 +5,7 @@ import { appendFileSync, chmodSync, existsSync, mkdtempSync, readFileSync, rmSyn
 import { join } from "node:path";
 import { linuxC } from "../../../../host/testing.ts";
 import { device } from "../../../../host/core/src/contract.ts";
-import { checkUi, deviceTransport, parseUiState, predicateArgs, pressScript, runUiCommand, runUiScript, tokenize, UiDriver, UiError, type UiTransport } from "../../../../host/core/src/ui.ts";
+import { checkUi, deviceTransport, parseUiState, planMove, predicateArgs, pressScript, runUiCommand, runUiScript, tokenize, UiDriver, UiError, type UiTransport } from "../../../../host/core/src/ui.ts";
 import { tmpDir } from "../../../../host/leftovers.ts";
 import { buildConsole, Rig, withRig as withRigIn } from "./rig.ts";
 
@@ -25,7 +25,7 @@ test("the console reports what it shows: rail, rows, selection, a dialog, closed
     assert.equal(s.app, "settings");
     assert.equal(s.focus, "rail");
     assert.deepEqual(s.path, ["Home"]);
-    assert.deepEqual(s.rail.map((r) => r.label), ["Home", "Mods", "Logs", "System"]);
+    assert.deepEqual(s.rail.map((r) => r.label), ["Home", "Mods", "Logs", "System", "Info"]);
     const text = readFileSync(rig.run(device.files.ui_state), "utf8");
     assert.match(text, /^tgui\t1\nseq\t\d+\nreq\thost-\S+\npid\t\d+\napp\tsettings\nopen\t1\nkeys\t0\n/);
     await d.tab("System");
@@ -37,6 +37,13 @@ test("the console reports what it shows: rail, rows, selection, a dialog, closed
       ["Reboot", "Power off", "TINKERGLASS", "Stop until reboot", "Turn off permanently"]);
     assert.ok(sys.items.filter((i) => i.selectable).every((i) => i.danger));
     assert.equal(sys.items.find((i) => i.label === "TINKERGLASS")?.selectable, false);
+    await d.tab("Info");
+    const info = d.state!;
+    assert.deepEqual(info.items.filter((i) => i.kind === "meter").map((i) => i.label), ["Version", "Uptime", "CPU", "RAM", "CPU", "RF", "Battery", "Fan", "Data", "Vendor"]);
+    assert.ok(info.items.every((i) => !i.selectable), "read-only");
+    assert.match(info.status, /^SDK \d/);
+    await d.press(["RIGHT"]);
+    assert.deepEqual([d.state!.focus, d.state!.sel], ["rail", -1], "everything fits: nothing to enter or select");
     await d.close();
     assert.equal(d.state?.open, false);
   });
@@ -263,6 +270,16 @@ test("a key count past the expected one after our key is a key we did not press:
 test("predicate arguments: one term each, or one argument with quoted values inside", () => {
   assert.deepEqual(predicateArgs(["sel=Reboot goggles", "nomodal"]), ["sel=Reboot goggles", "nomodal"]);
   assert.deepEqual(predicateArgs(['path="Mods/Button sounds" row:Volume=30']), ["path=Mods/Button sounds", "row:Volume=30"]);
+});
+
+test("Home's cards are a row of their own: entered at the first, then Left and Right", () => {
+  const kinds = [["hero", "s"], ["hero", "s"], ["header", ""], ["live", "s"], ["alert", "s"]];
+  const at = (sel: number) => parseUiState(`tgui\t1\npid\t5\nopen\t1\nview\tpane\nfocus\tcontent\nsel\t${sel}\n` +
+    kinds.map(([kind, flags], i) => `item\t${i}\t${kind}\t${flags}\trow${i}\t\t\t\n`).join(""))!;
+  assert.deepEqual(planMove(at(0), 1), ["RIGHT"]);
+  assert.deepEqual(planMove(at(1), 0), ["LEFT"]);
+  assert.deepEqual(planMove(at(1), 4), ["DOWN", "DOWN"]);
+  assert.deepEqual(planMove(at(4), 1), ["UP", "UP"], "to the first card; select() goes on from there");
 });
 
 test("the state parser: a missing or foreign file is no state; a closed app has no path", () => {

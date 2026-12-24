@@ -74,7 +74,7 @@ test("a bundle of another version than package.json's is refused", () => {
 
 test("the compiled CLI runs away from the checkout, and refuses what needs one", () => {
   const { out } = pack(site(version));
-  assert.match(tg(out, "help").stdout, /^tg — tinkerglass CLI/);
+  assert.match(tg(out, "--help").stdout, /^Usage: tg /);
   const doctor = tg(out, "doctor", "--json");
   assert.match(doctor.stdout, /"dependencies"/);
   // Node 24.11 (the CI container) says "SQLite is experimental" on stderr: only git's complaint is meant
@@ -84,7 +84,7 @@ test("the compiled CLI runs away from the checkout, and refuses what needs one",
     assert.equal(r.status, 1, args.join(" "));
     assert.match(r.stdout, /needs a checkout/, args.join(" "));
   }
-  assert.match(tg(out, "web", "--port", "--json").stdout, /--port needs a port number/);
+  assert.match(tg(out, "web", "--port=abc", "--json").stdout, /--port.*must be an integer/);
   assert.equal(tg(out, "self-update").status, 2);   // gone: `npm i -g tinkerglass@latest`
 });
 

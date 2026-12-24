@@ -69,9 +69,27 @@ program at a time open an interface: the browser cannot use ADB while an `adb` s
 
 ## Commands
 
-`tg help` lists them all. Every command takes `--json`. The ones for developing tinkerglass
-itself (build this tree, try it in RAM, drive the goggles, test) are grouped under `tg dev`; their
-old top-level names (`tg build`, `tg push`, …) still work but are no longer listed.
+`tg --help` shows the top-level commands and the `dev` and `mod` groups (`tg dev --help`,
+`tg mod --help` list theirs). `tg <command> --help` shows a command's arguments and options, for example `tg dev proto --help`
+or `tg mod proxy --help`.
+
+Commands for developing tinkerglass itself (build this tree, try it in RAM, drive the goggles,
+test) are grouped under `tg dev` (`tg dev build`, `tg dev push`, …).
+
+### Invocation and output
+
+- Use `tg <command> [arguments] [options]`: options go after the command, not before it
+  (`tg status --serial=S`, not `tg --serial=S status`). Value options take `--name=value` or
+  `--name value`; switches take no value, e.g. `--experimental`. `--json` is accepted before or after the command (for `tg dev shell`, before the remote command).
+  An unknown option or a missing value is an error (exit `1`), an unknown command exit `2`.
+  `--serial` defaults to `$ANDROID_SERIAL`.
+- Use `--` before positional arguments that begin with `-`, such as
+  `tg dev shell -- echo --help` (`tg dev shell ls -la` needs none: the shell's command starts at its first argument).
+- Every command accepts `--json` for machine-readable results. Most commands write one JSON
+  object; `logs -f` writes one object per new log line. `screencast --stdout` reserves stdout
+  for the video stream and writes diagnostics to stderr.
+- Exit code `0` means success; nonzero means command or runtime failure. Unknown commands return
+  `2`.
 
 | Command | Does |
 |---|---|
@@ -82,14 +100,14 @@ old top-level names (`tg build`, `tg push`, …) still work but are no longer li
 | `tg dev check [mod ...] [--dir=<checkout>] [--release=<zip>] [--target=n3\|g3] [--strict] [--list-rules]` | static compatibility check for mods (default N3): manifest platform/SDK ranges, N3 source hazards and built ELF architecture/dependencies/exports/SDK; no goggles, adb or NDK needed; exit 1 on errors (`--strict` also on warnings), `--json` for CI |
 | `tg dev proto-mod --dir=<checkout>` | regenerate nanopb code declared by a standalone mod's `build.protos` |
 | `tg web --pr=<n>` | serve the site CI built for pull request n on `localhost:2xxxx` (its own origin); the PR site uses a core-only bundle |
-| `tg adb [--scan]` | enable ADB over USB (only the firmware's known command; `--scan` also tries unknown ones), then connects (permissive, as every connection) |
+| `tg adb [--scan] [--accept-unknown-device]` | enable ADB over USB (only the firmware's known command; `--scan` also tries unknown ones). It leaves SELinux as it is: on the Goggles 3 the next command that connects over ADB (`tg status`) makes it permissive until a restart, so run one before a plain `adb shell`; the Goggles N3 stay enforcing. A device whose handshake id is not a known platform is refused without `--accept-unknown-device` (`--yes` is only about the firmware) |
 | `tg status` / `tg doctor` | what is installed and running / read-only checks of this machine's tools and the goggles. `status`, `config`, `network`, `logs` (not `-f`) and `doctor`'s goggles part read through the control protocol over ADB: this tree's server, or `--bundle=<zip>` / `--pr=<n>`. With an NDK it is built and kept in `out/cache/server` with a hash of `device/`, `contract/`, the build version and the NDK, so an unchanged tree builds nothing; without one it is the CI bundle's of this commit |
 | `tg mod installed` | read installed mod release identities; identify legacy mods |
 | `tg mod list [--sort=downloads\|stars] [--mod-proxy=<url>] [--allow-untrusted] [--trust=provenance\|org\|maintainer]` | list trusted marketplace mods: built in `tinkerglass-org` or trusted by maintainers. `--allow-untrusted` lists all, `--trust` keeps those with that verified attestation |
 | `tg mod plan --bundle=<core-only zip> [URL-or-ZIP... \| --updates] [--remove=<id,...>] [--temporary] [--mod-proxy=<url>] [--allow-untrusted]` | preview a complete marketplace selection without changing goggles; releases must be trusted unless `--allow-untrusted` (also for `mod apply`, `mod fetch`, `dev push`) |
 | `tg mod apply` | `mod plan` arguments: shows the plan and asks `[y/N]` before installing; `--yes` skips the question, `--confirm=<digest>` (from `mod plan`) installs only that exact plan, for scripts |
 | `tg mod attest <repository URL> [--id=<id> --tag=<tag> --sha256=<digest>] [--out=<bundle.json>] [--no-upload] [--url=<proxy>]` | sign a release with your own identity: opens the browser to sign in through Sigstore (GitHub, Google or Microsoft; `--oidc-provider=` picks one), then uploads the attestation bundle to the mod proxy (default the public one, no token needed) and/or writes it (`--out`; `--no-upload`: only that). `--identity-token=<jwt>` or `SIGSTORE_ID_TOKEN` skips the sign-in; `--no-browser` only prints the sign-in URL |
-| `tg mod review <release URL \| repository URL --tag=<tag>> [--markdown=<file>] [--extract=<new or empty dir>]` | check a release against what the marketplace requires as GitHub shows it, with the proxy's own code and without running anything from it (the proxy itself, which pins a tag's archives, is not asked): the repository has the `tinkerglass-mod` topic; a stable release exists; it has `tinkerglass-mod.zip` or `tinkerglass-mod-<variant>.zip` archives (at most 32, uploaded); none exceeds 32 MiB; each is a valid mod release for the tag; each has a build provenance attestation from the repository's own workflow at that tag. A build by a workflow other than the shared `mod-release.yml` is a warning. Exit 1 if a check fails. `--extract` writes the verified archive contents (`release.json`, `files/`, `panel/`, `images/`) for reading, into a new or empty directory only; the result table lists each archive's own commit and run; `--markdown` writes the result table. Used by the mod review in `tinkerglass-mods` |
+| `tg mod review <release URL \| repository URL --tag=<tag>> [--markdown=<file>] [--extract=<new or empty dir>]` | check a release against what the marketplace requires as GitHub shows it, with the proxy's own code and without running anything from it (the proxy itself, which pins a tag's archives, is not asked): the repository has the `tinkerglass-mod` topic; a stable release exists; it has `tinkerglass-mod.zip` or `tinkerglass-mod-<variant>.zip` archives (at most 32, uploaded); none exceeds 32 MiB; each is a valid mod release for the tag; each has a build provenance attestation from the repository's own workflow at that tag. A build by a workflow other than the shared `mod-release.yml` is a warning, and so are assets that are not files of the commit (listed with their hashes). Exit 1 if a check fails. `--extract` writes the verified archive contents (`release.json`, `files/`, `panel/`, `images/`) for reading, into a new or empty directory only; the result table lists each archive's own commit and run; `--markdown` writes the result table. Used by the mod review in `tinkerglass-mods` |
 | `tg dev panel --dir=<mod checkout>` | build a standalone web panel into `out/panels/<id>` |
 | `tg dev push [mod or repository URL ...] [--experimental] [--mod-proxy=<url>] [--preview\|--confirm=<hash>] [--pr=<n>] [--verbose]` | install the working tree (or a PR's CI bundle) to RAM (a reboot undoes it), wait for health. A running session switches to the new version in place (no stock UI, no settle wait) unless tgd itself changed. Progress lines carry the seconds since the command started; `--verbose` lists every built file |
 | `tg dev push --undo` | end the temporary install now, as a restart would: stock UI back, the version on `/vendor` current again |
@@ -102,8 +120,9 @@ old top-level names (`tg build`, `tg push`, …) still work but are no longer li
 | `tg dev usb [on\|off\|switch]` | the tinkerglass USB mode: `on`/`off` is the setting for boot start; `switch` enters the mode now without a boot start (until the goggles restart; ADB drops for a few seconds and comes back; a session started from the shell is started again). `tg install`, `tg start` and `tg boot on` do it too (`tg dev usb off` turns the mode off) |
 | `tg rollback` | swap back to the previous version and remove the version rolled back from; running mods are not stopped; `tg start` runs the restored version |
 | `tg logs [-f] [--mod=<id>] [--since=90s\|5m\|session\|<date>] [--grep=<regex>] [--all] [--bridge] [--report=file.json]` | the goggles' log; `--all`: one timeline in wall time with the PC Display bridge (`B`) and kernel (`K`, periodic chatter left out) logs; `--since=session`: from the running session's start; `--report`: every log, whole, as JSON (what the app's "Download report" saves) |
+| `tg diagnostics [--out=file.zip] [--full-blackbox]` | read-only scan over plain ADB, for goggles where the rest fails: other mods and leftover shims (what an install refuses), and a ZIP with system state, directory listings, tinkerglass' files, crash dumps and `/blackbox` logs (`--full-blackbox`: all of it, several GB; what does not fit into a 4 GB ZIP is listed as skipped). Unlike `tg logs --report` it has serial numbers and Wi-Fi passwords: share it privately. The app has the same at `/app/diagnostics`; browsers that can't save straight to a file (Brave, Android) are limited to 256 MiB |
 | `tg config <mod> [k=v...]` | show or change settings, checked against the installed version's schema |
-| `tg dev snap [file.png] [--scale=2] [--ui]` / `tg dev shell [cmd]` | screenshot of what the panel shows (FPV video, front cameras, UI), the display controller's planes (video, both UI layers) read from `/dev/mem` and blended on the PC from its register state (`/proc/display/regcfg`: addresses, strides, crop, alpha, colour matrix). The output names display effects the blend cannot draw (dimming, peaking, zebra, …); read-only, no session needed, at the panel's mode (1920x1080 or 1280x720); a moving video may tear. `--ui`: the UI canvas alone through core.display (needs a session; refused when the UI has drawn nothing since it started, never a stale picture) / root shell, stdout and stderr together, the exit code shown |
+| `tg dev snap [file.png] [--scale=2] [--ui]` / `tg dev shell [cmd]` | screenshot of what the panel shows (FPV video, front cameras, UI): one finished frame of the display controller's own output, which it writes to memory in the stock 1080p mode (`wrb` in `/proc/display/plane`, read from `/dev/mem`). In the 720p camera mode there is none: the controller's planes (video, both UI layers) are then blended on the PC from its register state (`/proc/display/regcfg`), a moving video may tear, and the output says so and names what the blend cannot draw (dimming, peaking, zebra, …) and planes that are on but not on the panel. Read-only, no session needed, at the panel's mode (1920x1080 or 1280x720). `--ui`: the UI canvas alone through core.display (needs a session; refused when the UI has drawn nothing since it started, never a stale picture) / root shell, stdout and stderr together, the exit code shown |
 | `tg dev key DOWN DOWN OK [--snap=ui.png] [--ui]` | press buttons (BACK, OK, UP, DOWN, LEFT, RIGHT), optionally screenshot afterwards (the panel; `--ui`: the UI canvas alone) |
 | `tg ui <command>` | drive the console by meaning, each step checked against the state the goggles report: `state`, `open`, `go Mods/Background`, `set Volume 35`, `expect …`, `run script.txt` (below, "Driving the UI") |
 | `tg uninstall [--purge]` | remove everything (settings kept unless `--purge`), also the temp folder `/data/tinkerglass/tmp` and `/data/local/tmp/tinkerglass-*`; an old version still in use stays on `/vendor`, never started again, until the next install; to delete it now, restart the goggles and run it again |
@@ -113,7 +132,8 @@ old top-level names (`tg build`, `tg push`, …) still work but are no longer li
 Place a checkout with a schema 3 `mod.json` under `mods-external/`, either as the `mods-external/`
 directory itself or in an immediate child directory. A checkout's own `mod.json`
 takes precedence; nested directories are ignored. `tg dev build` and `tg dev push`
-include local mods automatically; `tg install` remains platform-only. Use
+include local mods automatically (`tg dev push <mod...>` builds only the mods it names and what
+they require); `tg install` remains platform-only. Use
 `--core-only` to build a platform-only bundle.
 CI, release and Nix bundles are platform-only so marketplace plans can compose
 them with selected mods.
@@ -189,8 +209,8 @@ platform requirements. PC Display's bridge and hub integration tests require Lin
 - Your own checkout: `tg web` (one command), then Connect and "Just try it" in the browser,
   or `tg dev push` from the CLI. Without goggles, `/app/?demo=<screen>` on the dev server shows
   each screen with made-up state (`install`, `upload`, `writing`, `settle`, `health`, `final`, `overview`,
-  `boot-on`, `boot-paused`, `crash`, `update`, `error`, `fwdialog`, `connecting`,
-  `needclick`, `disconnected`, `cast`, `network`, `network-join`). The last three show Screen Cast
+  `boot-on`, `boot-paused`, `crash`, `update`, `error`, `fwdialog`, `devicedialog`, `connecting`,
+  `needclick`, `nonechosen`, `disconnected`, `cast`, `network`, `network-join`). The last three show Screen Cast
   playing a recorded liveview and the Network panel (a default hotspot, or join for `network-join`).
   Run `tg web --experimental` and put a `tg screencast --out` recording at
   `host/web/static/demo-liveview.h264`. Append `-untested` for the firmware warning, `#logs`/`#more`
@@ -396,7 +416,8 @@ tg ui run steps.txt                     # one of these commands per line (# comm
 The state file, one tab-separated line per fact: a header (`tgui 1`, `seq`, `req` (the
 request's token: a host trusts only its own), `pid`, `app`,
 `open`, `keys`, `dropped`); for a pane `view pane`, `focus`, `page` (a page over the rail),
-`tab`, `rail <i> <label> <value>`, `title`, `note <text> <failed>`, `status`, `hint`, `sel`
+`tab`, `rail <i> <label> <value>`, `title`, `note <text> <failed>`, `status`, `hint`, `sel` (-1 in a
+pane that scrolls instead of selecting, as Info)
 and `item <i> <kind> <flags> <label> <value> <detail> <tag>` (flags: `s` selectable, `d`
 dangerous); for a message `view message`, `title`, `text`; an open dropdown, dialog or detail
 adds `modal <kind>`, `mtitle`, `mtext`, `msel`, `mcurrent`, `mdanger`, `mlines` and

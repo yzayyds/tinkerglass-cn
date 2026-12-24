@@ -8,7 +8,7 @@ import { isModArchiveName, isStableTag, readModRelease, type ModRelease } from "
 import { githubModSource, ModRepositoryError, requireGitHubModTopic, type ModSource } from "../../core/src/mod/source.ts";
 import { assessBundle, TRUST_POLICY } from "../../core/src/mod/trust.ts";
 import { JSON_LIMIT, makeForge, type Forge } from "../../proxy/src/forge.ts";
-import { MOD, register } from "./registry.ts";
+import { act, mod } from "./registry.ts";
 
 export type CheckStatus = "pass" | "fail" | "warn" | "skip";
 
@@ -53,6 +53,7 @@ const TITLES: Record<string, string> = {
   valid: "Archive contents",
   provenance: "Build provenance",
   "build-workflow": "Build workflow",
+  generated: "Files not in git",
 };
 
 const API = "https://api.github.com";
@@ -108,7 +109,38 @@ export async function reviewModRelease(
     }
   } catch (error) { set("topic", "fail", message(error)); }
 
-  const later = ["assets", "size", "valid", "provenance", "build-workflow"];
+  /** A mod's own CI can hand assets to the shared workflow: name those that are not files of the commit. */
+  const checkGenerated = async () => {
+    const missing = new Map<string, string[]>();      // asset and hash → the archives that hold it
+    const failures: string[] = [];
+    for (const { name, release, provenance } of archives) {
+      if (!release) continue;      // the contents check failed on it already
+      const { manifest } = release.meta;
+      const root = `mods/${manifest.id}/assets/`;
+      // the shared workflow compiles build.images itself; another one could put anything there
+      const images = provenance?.signer?.startsWith(SHARED_WORKFLOW) ? manifest.build?.images ?? {} : {};
+      const assets = [...release.files].filter(([file]) => file.startsWith(root) && !Object.hasOwn(images, file.slice(root.length)));
+      if (!assets.length) continue;
+      try {
+        if (!provenance?.commit) throw new Error("the attestation names no commit");
+        const tree = await json(`${API}/repos/${path}/git/trees/${encodeURIComponent(provenance.commit)}?recursive=1`);
+        if (!record(tree.body) || !Array.isArray(tree.body.tree) || tree.body.truncated !== false)
+          throw new Error(tree.status === 200 ? "GitHub sent no complete file list" : `GitHub answered HTTP ${tree.status}`);
+        const blobs = new Set(tree.body.tree.flatMap((entry) => record(entry) && entry.type === "blob" ? [entry.sha] : []));
+        for (const [file, data] of assets) {
+          const blob = createHash("sha1").update(`blob ${data.length}\0`).update(data).digest("hex");
+          if (blobs.has(blob)) continue;
+          const asset = `${file.slice(root.length)} sha256:${createHash("sha256").update(data).digest("hex")}`;
+          missing.set(asset, [...missing.get(asset) ?? [], name]);
+        }
+      } catch (error) { failures.push(`${name}: could not compare the assets with the commit: ${message(error)}`); }
+    }
+    const found = missing.size ? [`not files of the commit, review how they were made: ${[...missing].map(([asset, names]) => `${asset} (${names.join(", ")})`).join(", ")}`] : [];
+    set("generated", missing.size || failures.length ? "warn" : "pass",
+      [...found, ...failures].join("; ") || "every asset is a file of the commit");
+  };
+
+  const later = ["assets", "size", "valid", "provenance", "build-workflow", "generated"];
   let assets: Asset[] = [];
   try {
     const found = await json(`${API}/repos/${path}/releases/tags/${encodeURIComponent(tag)}`);
@@ -167,7 +199,7 @@ export async function reviewModRelease(
     else set("size", "pass", `largest ${mib(largest)} of ${mib(MAX_BYTES)}`);
     assets = assets.filter((a) => a.size <= MAX_BYTES);
   }
-  if (results.get("size")?.status === "fail") skip(["valid", "provenance", "build-workflow"], "an archive is too large to download");
+  if (results.get("size")?.status === "fail") skip(["valid", "provenance", "build-workflow", "generated"], "an archive is too large to download");
 
   const archives: Archive[] = [];
   if (assets.length && !results.has("valid")) {
@@ -228,12 +260,13 @@ export async function reviewModRelease(
     }
     if (failures.length) {
       set("provenance", "fail", failures.join("; "));
-      skip(["build-workflow"], "no verified provenance");
+      skip(["build-workflow", "generated"], "no verified provenance");
     } else {
       set("provenance", "pass", `${archives.length === 1 ? "archive" : "every archive"} built by GitHub Actions in ${source.owner}/${source.repo} at ${tag}`);
       set("build-workflow", foreign.length ? "warn" : "pass", foreign.length
         ? `${foreign.join(", ")} not built by the shared ${TRUST_POLICY.org}/tinkerglass mod-release.yml: review the repository's own .github/workflows too`
         : "built by the shared mod-release.yml");
+      await checkGenerated();
     }
   }
   skip(Object.keys(TITLES), "an earlier check failed");
@@ -338,28 +371,24 @@ export function parseReleaseRef(input: string, tag?: string): { source: ModSourc
   return { source: githubModSource(repository), tag: found };
 }
 
-register(`${MOD}review`, {
-  summary: "check a mod release against the marketplace's rules (topic, release, archives, size, contents, build provenance) as GitHub shows it, without asking the proxy; exit 1 if one fails",
-  usage: "tg mod review <release URL | repository URL --tag=<tag>> [--markdown=<file>] [--extract=<new or empty dir>]",
-  run: async (a, out) => {
-    for (const flag of a.flags.keys())
-      if (!["tag", "markdown", "extract", "json"].includes(flag)) throw new Error(`unknown mod review option --${flag}`);
-    for (const key of ["tag", "markdown", "extract"])
-      if (a.flags.get(key) === true || a.flags.get(key) === "") throw new Error(`--${key} needs a value`);
-    if (a.pos.length !== 1) throw new Error("provide one release URL");
-    const extract = typeof a.flags.get("extract") === "string" ? resolve(String(a.flags.get("extract"))) : undefined;
-    if (extract) requireFreshDirectory(extract);
-    const { source, tag } = parseReleaseRef(a.pos[0], typeof a.flags.get("tag") === "string" ? String(a.flags.get("tag")) : undefined);
-    const controller = new AbortController();
-    const forge = makeForge({ fetch, signal: controller.signal, timeoutMs: 60_000, env: process.env });
-    try {
-      const { review, releases } = await reviewModRelease(source, tag, forge);
-      const markdown = reviewMarkdown(review);
-      // extract first: a report written into the extraction directory would make it non-empty
-      if (review.ok && extract) extractReleases(extract, releases);
-      if (typeof a.flags.get("markdown") === "string") writeFileSync(resolve(String(a.flags.get("markdown"))), markdown);
-      out(markdown.trimEnd(), review);
-      return review.ok ? 0 : 1;
-    } finally { controller.abort(); }
-  },
-});
+mod.command("review").description("check a mod release against the marketplace's rules (topic, release, archives, size, contents, build provenance) as GitHub shows it, without asking the proxy; exit 1 if one fails")
+  .argument("<url>", "release URL (…/releases/tag/<tag>), or a repository URL with --tag")
+  .option("--tag <tag>", "release tag (with a repository URL)")
+  .option("--markdown <file>", "write the report here as Markdown")
+  .option("--extract <dir>", "extract the verified archives into this new or empty directory")
+  .action(act<{ tag?: string; markdown?: string; extract?: string }>(async ({ opts, args, out }) => {
+  const extract = opts.extract ? resolve(opts.extract) : undefined;
+  if (extract) requireFreshDirectory(extract);
+  const { source, tag } = parseReleaseRef(args[0], opts.tag);
+  const controller = new AbortController();
+  const forge = makeForge({ fetch, signal: controller.signal, timeoutMs: 60_000, env: process.env });
+  try {
+    const { review, releases } = await reviewModRelease(source, tag, forge);
+    const markdown = reviewMarkdown(review);
+    // extract first: a report written into the extraction directory would make it non-empty
+    if (review.ok && extract) extractReleases(extract, releases);
+    if (opts.markdown) writeFileSync(resolve(opts.markdown), markdown);
+    out(markdown.trimEnd(), review);
+    return review.ok ? 0 : 1;
+  } finally { controller.abort(); }
+}));

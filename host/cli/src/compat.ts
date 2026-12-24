@@ -8,9 +8,8 @@ import {
   COMPAT_RULES, checkModDir, checkRelease, discoverModDirs, getCompatProfile,
   relativeModPath, type CompatReport, type CompatTarget,
 } from "../../core/src/mod/compat.ts";
-import { DEV, register, requireCheckout, ROOT, type Args, type Out } from "./registry.ts";
-
-const FLAGS = new Set(["dir", "release", "target", "firmware", "strict", "list-rules", "json"]);
+import { Option } from "commander";
+import { act, dev, requireCheckout, ROOT } from "./registry.ts";
 
 function modId(dir: string): string {
   let fallback = dir.split(/[\\/]/).pop() ?? dir;
@@ -43,14 +42,18 @@ function reportText(label: string, r: CompatReport): string {
   return lines.join("\n");
 }
 
-register(`${DEV}check`, {
-  summary: "check mods for N3 (or G3) compatibility: manifest platform/SDK ranges, N3 source hazards and built ELF artifacts; static, no device or NDK needed",
-  usage: "tg dev check [mod ...] [--dir=<checkout>] [--release=<tinkerglass-mod.zip>] [--target=n3|g3] [--firmware=<ver>] [--strict] [--list-rules]",
-  run: async (a: Args, out: Out) => {
-    for (const flag of a.flags.keys())
-      if (!FLAGS.has(flag)) throw new Error(`unknown check option --${flag}`);
+interface CheckOpts { dir?: string; release?: string; target: CompatTarget; firmware?: string; strict?: boolean; listRules?: boolean }
 
-    if (a.flags.has("list-rules")) {
+dev.command("check").description("check mods for N3 (or G3) compatibility: manifest platform/SDK ranges, N3 source hazards and built ELF artifacts; static, no device or NDK needed")
+  .argument("[mod...]", "mods of this tree to check (default: all optional mods)")
+  .addOption(new Option("--dir <checkout>", "check this mod checkout").conflicts("release"))
+  .addOption(new Option("--release <zip>", "check this tinkerglass-mod.zip archive").conflicts("dir"))
+  .addOption(new Option("--target <target>", "compatibility profile").choices(["n3", "g3"]).default("n3"))
+  .option("--firmware <ver>", "firmware version of the profile, e.g. 01.00.0900")
+  .option("--strict", "a warning fails too")
+  .option("--list-rules", "list the compatibility rules and exit")
+  .action(act<CheckOpts>(async ({ opts, args, out }) => {
+    if (opts.listRules) {
       const rules = COMPAT_RULES.map((r) => ({
         id: r.id, title: r.title, description: r.description, severity: r.severity,
         targets: r.targets ?? (["n3", "g3"] as CompatTarget[]),
@@ -59,42 +62,30 @@ register(`${DEV}check`, {
       return 0;
     }
 
-    const targetFlag = a.flags.get("target");
-    if (targetFlag !== undefined && (typeof targetFlag !== "string" || !["n3", "g3"].includes(targetFlag)))
-      throw new Error("--target must be n3 or g3");
-    const target = (typeof targetFlag === "string" ? targetFlag : "n3") as CompatTarget;
-    const firmwareFlag = a.flags.get("firmware");
-    if (firmwareFlag !== undefined && (typeof firmwareFlag !== "string" || !firmwareFlag))
-      throw new Error("--firmware needs a firmware version, e.g. --firmware=01.00.0900");
-    const firmware = typeof firmwareFlag === "string" ? firmwareFlag : undefined;
-    const strict = a.flags.has("strict");
-    const dirFlag = a.flags.get("dir"), releaseFlag = a.flags.get("release");
-    if (dirFlag !== undefined && releaseFlag !== undefined) throw new Error("use either --dir or --release, not both");
-    if ((dirFlag !== undefined || releaseFlag !== undefined) && a.pos.length)
+    const { target, firmware, strict = false } = opts;
+    if ((opts.dir || opts.release) && args.length)
       throw new Error("pass mod names only when checking this tree (without --dir/--release)");
 
     const profile = getCompatProfile(target, firmware);
     const entries: { label: string; report: CompatReport }[] = [];
 
-    if (typeof dirFlag === "string" && dirFlag) {
-      const dir = resolve(dirFlag);
+    if (opts.dir) {
+      const dir = resolve(opts.dir);
       const label = relative(process.cwd(), dir) || ".";
       entries.push({ label, report: checkModDir(dir, { target, firmware }) });
-    } else if (typeof releaseFlag === "string" && releaseFlag) {
-      const file = resolve(releaseFlag);
+    } else if (opts.release) {
+      const file = resolve(opts.release);
       const zip = new Uint8Array(readFileSync(file));
       entries.push({ label: relative(process.cwd(), file) || file, report: await checkRelease(zip, { target, firmware }) });
     } else {
-      if (dirFlag !== undefined) throw new Error("--dir needs a mod checkout");
-      if (releaseFlag !== undefined) throw new Error("--release needs a tinkerglass-mod.zip archive");
       requireCheckout("tg dev check without --dir or --release");
       // default repo check covers the optional mods under mods/; core modules are first-party and
       // N3-verified as part of the runtime. Use --dir for any other checkout (including core).
       const mods = discoverModDirs(ROOT)
         .map((dir) => ({ dir, label: relativeModPath(ROOT, dir), id: modId(dir) }))
         .filter((m) => m.label.startsWith("mods/"));
-      if (a.pos.length) {
-        const wanted = new Set(a.pos);
+      if (args.length) {
+        const wanted = new Set(args);
         const chosen = mods.filter((m) => wanted.has(m.id));
         for (const id of wanted)
           if (!chosen.some((m) => m.id === id)) throw new Error(`no mod ${JSON.stringify(id)} in this tree (mods: ${mods.map((m) => m.id).join(", ")})`);
@@ -122,5 +113,4 @@ register(`${DEV}check`, {
     };
     out(human, data);
     return failed ? 1 : 0;
-  },
-});
+  }));

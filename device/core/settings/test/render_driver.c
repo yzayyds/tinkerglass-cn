@@ -4,7 +4,7 @@
 #undef main
 
 /* The console's loop one step per line, so a host test can change files between refreshes:
- * "poll" refreshes, "down" is a key on the rail (and redraws, like main); each step renders. */
+ * "poll" refreshes with the last CPU sample old enough for a share, "early" with one that is not, "down" is a key on the rail (and redraws, like main); each step renders. */
 int main(void) {
     g_sources[0].label = "tinkerglass";
     tgc_join(g_sources[0].path, sizeof g_sources[0].path, TG_PATH_LOG, TG_FILE_LOG);
@@ -18,7 +18,10 @@ int main(void) {
     render(ui, &c, &f);
     while (fgets(cmd, sizeof cmd, stdin)) {
         if (!strcmp(cmd, "down\n")) { handle_key(ui, &c, &f, TG_UI_DOWN); g_drawn = 0; }
-        else refresh(ui, &c);
+        else {
+            g_cpu.ms = tgc_mono_ms() + (strcmp(cmd, "early\n") ? -CPU_WINDOW_MS : CPU_WINDOW_MS);
+            refresh(ui, &c);
+        }
         render(ui, &c, &f);
         printf("%s\n", tg_ui_move(f.it, f.n, 0, 0) >= 0 ? "items" : "empty");
         fflush(stdout);

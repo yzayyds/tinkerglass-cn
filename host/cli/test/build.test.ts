@@ -2,14 +2,14 @@
 // the version a build gets, and the symbols a preloaded library must export.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { Manifest } from "#core/mod/manifest.ts";
 import { readBundle } from "#core/bundle.ts";
 import { device } from "#core/contract.ts";
-import { build, buildVersion, checkPreloadExports, findNdk, modsForBuild } from "../src/build.ts";
+import { build, buildVersion, checkPreloadExports, findNdk, modsForBuild, stageGeneratedAssets } from "../src/build.ts";
 import { genMod } from "../src/gen.ts";
 
 // llvm-readelf --dyn-syms --wide of a stripped NDK library with TG_MOD and an exported tg_mod_init
@@ -157,4 +157,47 @@ test("a radio image built for other goggles gets their contract values, also thr
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
+});
+
+test("generated assets are plain files with safe names and replace no committed one", () => {
+  const work = mkdtempSync(join(tmpdir(), "tg-generated-")), mod = join(work, "mod");
+  const from = (name: string, fill: (dir: string) => void) => {
+    const dir = join(work, name);
+    mkdirSync(dir);
+    fill(dir);
+    return () => stageGeneratedAssets(mod, dir, join(work, `${name}-out`));
+  };
+  try {
+    mkdirSync(join(mod, "assets"), { recursive: true });
+    writeFileSync(join(mod, "assets/kept.bin"), "committed");
+    assert.deepEqual(from("good", (d) => { writeFileSync(join(d, "b.bin"), "b"); writeFileSync(join(d, "a.bin"), "a"); })(), ["a.bin", "b.bin"]);
+    assert.equal(readFileSync(join(work, "good-out/assets/a.bin"), "utf8"), "a");
+    assert.throws(from("empty", () => {}), /no generated assets/);
+    assert.throws(from("folder", (d) => mkdirSync(join(d, "x"))), /not a plain file/);
+    if (process.platform !== "win32") assert.throws(from("link", (d) => symlinkSync(join(mod, "assets/kept.bin"), join(d, "x"))), /not a plain file/);
+    assert.throws(from("name", (d) => writeFileSync(join(d, "a b"), "")), /bad generated asset name/);
+    assert.throws(from("taken", (d) => writeFileSync(join(d, "kept.bin"), "other")), /already in the mod's assets/);
+  } finally { rmSync(work, { recursive: true, force: true }); }
+});
+
+test("a pack takes generated assets that its manifest lists, and fails without them", { skip: !findNdk() && "no Android NDK", timeout: 300_000 }, async () => {
+  const root = join(import.meta.dirname, "../../..");
+  const work = mkdtempSync(join(tmpdir(), "tg-assets-")), mod = join(work, "assettest"), made = join(work, "made"), out = join(work, "out");
+  try {
+    mkdirSync(mod); mkdirSync(made);
+    writeFileSync(join(mod, "mod.json"), JSON.stringify({
+      schema: 3, sdk: `^${device.sdk}`, id: "assettest", name: "Asset test", version: "1.0.0", summary: "test", license: "MIT",
+      platforms: { zv902: "1.0.1600" }, maturity: "stable", build: { preload: { src: ["p.c"] } }, assets: ["assets/*.bin"],
+    }));
+    writeFileSync(join(mod, "p.c"), '#include "tg.h"\nTG_MOD("assettest");\n' +
+      '__attribute__((visibility("default"))) int tg_mod_init(const tg_host *host) { return 0; }\n');
+    const run = (generatedAssets?: string) => build(root, { out, externalMod: mod, generatedAssets, includeLocalReleases: false });
+    await assert.rejects(run(), /no files match assets\/\*\.bin/);
+    writeFileSync(join(made, "a.bin"), "made");
+    const r = await run(made);
+    const bundle = await readBundle(new Uint8Array(readFileSync(join(root, r.zip))), "local");
+    assert.equal(new TextDecoder().decode(bundle.files.get("mods/assettest/assets/a.bin")), "made");
+    writeFileSync(join(made, "extra.txt"), "x");
+    await assert.rejects(run(made), /extra\.txt matches no entry of assets/);
+  } finally { rmSync(work, { recursive: true, force: true }); }
 });

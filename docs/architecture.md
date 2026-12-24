@@ -133,6 +133,16 @@ before it replaces it and writes it back when the new one does not start. Files 
 dropped mods go once the new version runs. An uninstall removes the `/cache` boot trigger first, then
 our flat `/vendor` files and `/data/tinkerglass/current`; DJI's files are left untouched.
 
+### Other mods
+
+Before it writes anything, an install on either layout looks for other mod frameworks
+([other-mods.ts](../host/core/src/other-mods.ts)) and refuses while one is active: its programs, a replaced
+library, a boot property or trigger, or a running process. What those tools' own uninstallers leave behind
+(settings, pictures) is only a warning, since the user could not clear it with them. tinkerglass never removes
+another mod's files. `tg doctor` and the diagnostics scan ([diagnostics.ts](../host/core/src/diagnostics.ts))
+show the same findings. The scan only reads; the app's diagnostics page offers the normal uninstall next to its
+result.
+
 ## Processes and SELinux domains
 
 Nothing of ours runs inside DJI's daemons except the stock UI, `dji_glasses`, and only when `tgd`
@@ -204,6 +214,13 @@ Result:
   background layer's opacity, set to 0 and back: never its visibility, which the UI reads back as
   state; hiding the layer moved the UI's key focus to it and could leave the UI blank), and
   screenshots on request (`run/display/screencap.req`).
+  While a popup is the topmost view, `CoreGroup_Draw` and the image, frame and text views' `Draw`
+  return at once for a view that lies completely under opaque pixels of its card (`cull.h`). The UI
+  paints in software, and after a large change its next two updates repaint that area too.
+  The frame file `run/display/popup` is a link to a file in `/tmp` (RAM, 4.6 MB for the console, only
+  while it is open); `tg_ui` reserves the room first and uses a plain file on `/data` when there is
+  none. `core.display` empties the file of an app that crashed. When a popup closes, its card goes
+  first; the console then saves its place aside while it gives the buttons back.
   The console key: LEFT on the home screen opens the console. The gate is DJI's own: the root's
   cursor-key handler acts only while the root's focus is its `DuOSDView` child (with the menu, a
   drawer, the quick bar or a dialog open the focus is elsewhere), and on the home screen it does
@@ -214,8 +231,16 @@ Result:
   started with `TG_LAUNCHED_BY=menu` like a tap). A second press while the console starts starts
   a second instance that cannot take the popup lock and exits. With core.display's `console_key`
   setting off (it is on by default), LEFT reaches the UI untouched. Every new popup slides in
-  from the right edge (ease-out over `limits.popup_slide_ms`), moved on the UI thread; frames copied
-  meanwhile are invalidated in the popup's own coordinates.
+  from the right edge (ease-out over `limits.popup_slide_ms`), moved on the UI thread. A slow
+  round of the UI makes the slide longer, not its steps bigger (`slide.h`); the console draws its
+  content as the first frame (`tg_ui_open_popup_drawn`), so none has to be copied meanwhile. Frames
+  copied meanwhile are invalidated in the popup's own coordinates. A step has to fit the panel's 17 ms:
+  the card's opaque lines are copied, not blended, and until the slide ends a still picture of the
+  screen before it, taken from the last framebuffer while the app draws, stands in for the UI's views
+  below the card, whose icons the UI unpacks at every paint.
+  The worker looks at files and locks every 20 ms; the console key, a button sound and a new popup
+  frame wake it at once (an eventfd, and `tg_ui`'s datagrams on `run/display/ui-sound.sock`: a sound,
+  or `f` for a frame). A frame whose datagram is lost, or from an app with an older `tg_ui`, waits for the 20 ms.
   It also draws the status pills (`badge.h`): a card left of DJI's bottom readouts, as tall as
   their icons (`contract/device.json` `status_badge`), with the pills the mods declare
   (`home.pills` in mod.json, [mods.md](mods.md#home)) in Home order. Each pill is a `pill=` line
@@ -311,7 +336,8 @@ PC Display panel, eyepiece-pc) and `tg dev open` write them; an app started from
 as `su` instead, with the shell's environment. One protocol for every writer
 (`device/sdk/tg_request.h`): a request has a name of its own, so none replaces another; it is
 written as `.<name>` and renamed into place, so `core.menu` never reads half of one; `core.menu`
-claims it by renaming exactly that file away before reading it (every 100 ms); a writer that waits
+claims it by renaming exactly that file away before reading it (woken by inotify, and every 100 ms in any
+case); a writer that waits
 for its request to be taken and gives up removes its own file, never another's. The requests need
 the mods running; a new UI drops the ones from before it unread.
 
@@ -764,18 +790,35 @@ tinkerglass settings app, the web app's form for a mod's `config` stays as the f
 Implemented: `device/lib/ui` (`tg_ui.h`; a program opts in with `"use": ["ui"]`) and the
 settings app `core.settings` (More → tinkerglass, on the N3 tinkerglass in the main menu, the only entry tinkerglass adds there, or LEFT
 on the home screen: core.display's console key). It is a
-console with a rail of four categories: Home (read-only status: cards, a row per mod that
-declares one, devices and viewers, recent errors: [mods.md](mods.md#home)), Mods (one row per mod;
+console with a rail of five categories: Home (status: cards, a row per mod that
+declares one, devices and viewers, recent errors; OK on a card or row flips the mod's switch or starts
+its app: [mods.md](mods.md#home)), Mods (one row per mod;
 its page holds everything of it: first its menu entries by their `kind`, a switch or what starts its
 app, then its status card if its `page` block asks for one, its settings, and read-only the strings only the web app sets),
 Logs (tinkerglass.log and the logs mods
 declare, in Atkinson Hyperlegible Mono with INF/WRN/ERR badges, warnings and errors by default;
 three dropdowns pick the log, the level and the mod, Left/Right move between them and OK on a line
-shows it in full) and System (reboot, stop until reboot, off permanently: buttons that ask first).
-It opens on the rail at the last category. Up/Down stop at the ends. Right or OK enters a category
-that has a row to select (Home without errors has none); Left or Back returns to the rail; Back
+shows it in full), System (reboot, stop until reboot, off permanently: buttons that ask first) and
+Info (read-only, on one screen: version, uptime, CPU load (the share of time all cores were busy, neither
+idle nor waiting for I/O, between two refreshes, with the load average) and RAM (`MemAvailable`); the CPU's
+temperature, the median of the SoC monitor's channels (`paths.soc_monitor`, `temp0`…, millidegrees; DJI
+starts the monitor and keeps it running, the console only reads it and shows nothing while its `start`
+reads 0); the radio's and the battery's temperature and the fan's speed from DJI's log
+(`tgc_dji_report`, up to 1 MiB back: a report comes every 1 to 6 s, the log can grow by 30 KB/s); the free
+space of the data and vendor partitions. Usage bars turn amber at 80 % and red at 95 %; the partitions' also
+mark the Info tab, so only they are read while another category shows. One `TG_ITEM_METER` tile per reading,
+each a function and a line in `settings.c`'s `INFO` table). It opens on the rail at the last category.
+Up/Down stop at the ends. Right or OK enters a category that has a row to select (Home without
+errors or a mod that has a menu entry has none), or Info while rows are hidden below; there Up/Down scroll a row at a time (the
+toolkit's `scroll` mode: `sel` is how many rows are above); Left or Back returns to the rail; Back
 on the rail closes. The Mods list is in name order; a row only opens its page (Right or OK); on the page Left/Right
 adjust a field or flip the switch, and Back returns to the list.
+With an RC Motion 3 pointing at a row selects it and a trigger click is OK; on a choice its left
+arrow steps back and anything else forward, on a slider only the bar reacts and sets the value
+clicked. A click beside the card closes the console (a mod's page is applied first). A category is
+chosen by clicking it, also
+from a mod's page (which is applied, as by Back). Its joystick pushed left on the home screen opens
+the console too.
 The rail's LIVE footer shows the mods that declare a `footer`. The host writes the
 settings schema into the installed version (`settings`). A setting marked `"live"` in `mod.json`
 is saved to `config/<id>.conf` as it changes and its mod notices the change itself, so a choice

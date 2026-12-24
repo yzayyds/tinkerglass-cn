@@ -75,11 +75,19 @@ export function marketplaceSelection(
   };
 }
 
+/** Installed as an alpha release from the same repository: its other alpha releases are offered too. */
+const isInstalledAlpha = (mod: KnownMod, installed: InstalledMod[]): boolean =>
+  installed.some(({ id, release }) => id === mod.id && !!release &&
+    release.identity.source === mod.source.url && modMaturity(release.manifest) === "alpha");
+
+/** `showAlpha` false leaves out alpha releases, except of mods installed as alpha. */
 export function catalogChoices<T extends KnownMod & { trusted: boolean }>(
   mods: T[], installed: InstalledMod[], allowUntrusted: boolean, platform: string, firmware: string, allowUnknown = false, sdk = device.sdk,
+  showAlpha = true,
 ): T[] {
   const permitted = mods.filter((mod) => allowUntrusted || mod.trusted);
-  const compatible = compatibleReleases(permitted, platform, firmware, allowUnknown, sdk);
+  const listed = showAlpha ? permitted : permitted.filter((mod) => modMaturity(mod.manifest) !== "alpha" || isInstalledAlpha(mod, installed));
+  const compatible = compatibleReleases(listed, platform, firmware, allowUnknown, sdk);
   const selected = new Set(compatible);
   return mods.filter((mod) => selected.has(mod) || permitted.includes(mod) && isInstalledRelease(mod, installed))
     .sort((a, b) => rcompare(a.version, b.version) || a.tag.localeCompare(b.tag));

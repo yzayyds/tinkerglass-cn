@@ -153,8 +153,7 @@ void do_shell_open(iface *f, const tinkerglass_control_v1_ShellOpen *q, response
         setsid();
         int slave = open(pts, O_RDWR);
         if (slave < 0) _exit(126);
-        ioctl(slave, TIOCSCTTY, 0);
-        ioctl(slave, TIOCSWINSZ, &ws);
+        ioctl(slave, TIOCSCTTY, 0);   /* its size is the master's: set here it could undo a resize */
         dup2(slave, STDIN_FILENO);
         dup2(slave, STDOUT_FILENO);
         dup2(slave, STDERR_FILENO);

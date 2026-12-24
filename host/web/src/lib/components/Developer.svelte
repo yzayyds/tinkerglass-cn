@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
+  import { resolve } from "$app/paths";
   import { app } from "#web/app.svelte.ts";
   import { INTERACTIVE_SHELL } from "#core/contract.ts";
   import type { ShellSession } from "#core/link.ts";
@@ -91,7 +92,8 @@
     <span class="small muted mono">tgd {app.status?.tgd} · {app.g?.via === "usb" ? "USB link" : app.dev?.label ?? "ADB"}{app.status?.ram ? " · temporary install" : ""}</span>
   </div>
   <p class="small muted">Installs go to <code>/vendor/tinkerglass</code> (a try: a RAM overlay over it), settings and data to
-    <code>/data/tinkerglass</code>. Sessions run in the stock UI's SELinux domain, permissive (connecting switches goggles that booted stock).</p>
+    <code>/data/tinkerglass</code>. Sessions run in the stock UI's SELinux domain, permissive (connecting switches goggles that booted stock).
+    <a href={resolve("/app/diagnostics")}>Diagnostics</a></p>
 
   <label class="check small">
     <input type="checkbox" id="dev-scan" checked={scan} onchange={(e) => setScan(e.currentTarget.checked)} />

@@ -49,11 +49,12 @@ test("every log line of every level, both rotations, and the bridge's logs", asy
   await g.link.close();
   assert.equal(r.platform, "test OS");
   const e = r.logs["tinkerglass.log"];
-  assert.match(e, /oldest line/);
-  assert.match(e, /line 899\n/);
-  assert.equal(e.split("\n").filter((l) => / (old\[1\]|m\[2\]) /.test(l)).length, 901, "nothing cut, no level filtered");
-  assert.equal(r.logs["pcdisplay/bridge.log"], "1 bridge now\n");
-  assert.equal(r.logs["pcdisplay/bridge.log.1"], "1 bridge before\n");
-  assert.equal(r.logs["screencast/bridge.log"], "1 casting\n");
+  assert.ok(e.some((l) => /oldest line/.test(l)));
+  assert.ok(e.some((l) => /line 899$/.test(l)));
+  assert.ok(e.every((l) => l && !l.includes("\n")), "a string per line");
+  assert.equal(e.filter((l) => / (old\[1\]|m\[2\]) /.test(l)).length, 901, "nothing cut, no level filtered");
+  assert.deepEqual(r.logs["pcdisplay/bridge.log"], ["1 bridge now"]);
+  assert.deepEqual(r.logs["pcdisplay/bridge.log.1"], ["1 bridge before"]);
+  assert.deepEqual(r.logs["screencast/bridge.log"], ["1 casting"]);
   assert.deepEqual(r.host, host, "the browser's own log travels with the report, whole");
 });

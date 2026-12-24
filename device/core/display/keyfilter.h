@@ -14,7 +14,9 @@
  *    key is still down (e.g. the OK that launched the app) and never sees a
  *    release without its press;
  *  - a trigger key (the console's key on the home screen) is ours: its press,
- *    its repeats and its release are dropped, and the press is counted.
+ *    its repeats and its release are dropped, and the press is counted. The
+ *    release may never come: the app the press opened grabs the buttons, so a
+ *    second press without one is a new press.
  *
  * Header-only so a host test can drive it. SPDX-License-Identifier: AGPL-3.0-or-later
  */
@@ -25,10 +27,12 @@
 #include <stddef.h>
 
 /* One bit per key code. down: the UI got this key's press and not yet its release; taken: its
- * press was a trigger, so its repeats and release are ours too. */
+ * press was a trigger, so its repeats and release are ours too. touch_taken: the UI did not get
+ * the Motion 3 trigger's contact. */
 typedef struct {
     unsigned char down[(KEY_MAX + 8) / 8];
     unsigned char taken[(KEY_MAX + 8) / 8];
+    unsigned char touch_taken;
 } kf_state;
 
 static inline int kf_watched(unsigned code, const unsigned *codes, int ncodes) {
@@ -52,21 +56,22 @@ static inline void kf_set_down(kf_state *s, unsigned code, int on) { kf_set_bit(
 
 /* Filter n input events in place; returns how many are left (in order).
  * drop: the watched keys whose presses the UI must not get now.
- * trigger: a watched key whose press is ours now (0: none); *fired counts those presses. */
+ * triggers: watched keys whose press is ours now; *fired counts those presses. */
 static inline size_t kf_filter(kf_state *s, struct input_event *ev, size_t n, const unsigned *drop, int ndrop,
-                               const unsigned *codes, int ncodes, unsigned trigger, int *fired) {
+                               const unsigned *codes, int ncodes, const unsigned *triggers, int ntriggers, int *fired) {
     size_t out = 0;
     for (size_t i = 0; i < n; i++) {
         const struct input_event *e = &ev[i];
         int keep = 1;
         if (e->type == EV_KEY && e->code <= KEY_MAX && kf_watched(e->code, codes, ncodes)) {
+            if (e->value == 1) kf_set_bit(s->taken, e->code, 0);
             if (e->value == 0) {                 /* release: only after a press the UI got */
                 keep = kf_is_down(s, e->code);
                 kf_set_down(s, e->code, 0);
                 kf_set_bit(s->taken, e->code, 0);
             } else if (kf_bit(s->taken, e->code)) {          /* repeat of a trigger's press */
                 keep = 0;
-            } else if (e->value == 1 && e->code == trigger) {
+            } else if (e->value == 1 && kf_watched(e->code, triggers, ntriggers)) {
                 keep = 0;
                 kf_set_bit(s->taken, e->code, 1);
                 if (fired) (*fired)++;
@@ -78,6 +83,25 @@ static inline size_t kf_filter(kf_state *s, struct input_event *ev, size_t n, co
         }
         if (keep) {
             if (out != i) ev[out] = *e;
+            out++;
+        }
+    }
+    return out;
+}
+
+/* The same for the Motion 3's touch device: while blocked no new contact gets through, and a
+ * contact's end only if the UI got its start. Positions pass: without a contact they click nothing. */
+static inline size_t kf_touch(kf_state *s, struct input_event *ev, size_t n, int block) {
+    size_t out = 0;
+    for (size_t i = 0; i < n; i++) {
+        int keep = 1;
+        if (ev[i].type == EV_ABS && ev[i].code == ABS_MT_TRACKING_ID) {
+            if (ev[i].value >= 0) s->touch_taken = block != 0;
+            keep = !s->touch_taken;
+            if (ev[i].value < 0) s->touch_taken = 0;
+        }
+        if (keep) {
+            if (out != i) ev[out] = ev[i];
             out++;
         }
     }

@@ -58,6 +58,9 @@
 #include "snow_patch.h"
 #include "snow_sim.h"
 
+#define TG_GFX0_ZONES_IMPL
+#include "gfx0_zones.h"
+
 TG_MOD("snow");
 
 typedef struct { int x1, y1, x2, y2; } XRect;
@@ -67,6 +70,7 @@ typedef struct { int x1, y1, x2, y2; } XRect;
 
 static const tg_host *H;
 static const tg_display_api *g_disp;
+static const tg_gfx0_zones_api *g_zones;
 static volatile int g_active;
 static void *volatile g_root;
 
@@ -148,6 +152,8 @@ static int g_fb_logged;
 static int g_sim_ready;
 static snow_sim g_sim;
 static snow_patch_state g_patch;
+static uint32_t g_ui_zone_epoch;
+static int g_ui_zones_synced;
 static snow_shelf_rect g_ew_shelves[SNOW_MAX_SHELVES];
 static int g_ew_nshelves;
 static unsigned long g_last_ui_frames;
@@ -175,11 +181,49 @@ static uint32_t g_ui_ext_epoch;
 
 /* ---- Framebuffer discovery & selection (UI thread only) ------------------- */
 
+static void sync_snow_exclusions(void) {
+    if (!g_zones || !g_zones->epoch || !g_zones->get_rect) return;
+    uint32_t ep = g_zones->epoch();
+    if (g_ui_zones_synced && ep == g_ui_zone_epoch) return;
+    g_ui_zones_synced = 1;
+    g_ui_zone_epoch = ep;
+
+    snow_excl_rect excl[SNOW_MAX_EXCL];
+    int nexcl = 0;
+    static const int slots[3] = {
+        TG_GFX0_SLOT_HEALTH_BAR,
+        TG_GFX0_SLOT_LOOKUP_GLOW,
+        TG_GFX0_SLOT_LOOKUP_RET
+    };
+    for (int i = 0; i < 3 && nexcl < SNOW_MAX_EXCL; i++) {
+        tg_gfx0_rect r;
+        if (g_zones->get_rect(slots[i], &r)) {
+            excl[nexcl].x0 = r.x0;
+            excl[nexcl].y0 = r.y0;
+            excl[nexcl].x1 = r.x1;
+            excl[nexcl].y1 = r.y1;
+            nexcl++;
+        }
+    }
+    snow_patch_set_exclusions(&g_patch, excl, nexcl);
+}
+
+static void on_zone_evict(void *ctx, int src_slot, const tg_gfx0_rect *rect) {
+    (void)ctx;
+    (void)src_slot;
+    /* Restore clean fb BEFORE flightdeck or lookup snapshots its orig[] pixels. */
+    if (rect && rect->active) {
+        snow_patch_restore(&g_patch);
+    }
+    g_ui_zones_synced = 0;
+}
+
 static uint64_t fb_sample_hash(const uint32_t *fb) {
-    /* Fast 64-point 8x8 grid hash across 1920x1080 (<4 us). */
+    /* Fast 64-point 8x8 grid hash across 1920x1080 (<4 us).
+     * y in {96..1020}: avoids Health Bar [8,42), shifted Lookup glow [44,72), and reticle [936,984). */
     uint64_t h = 0xCBF29CE484222325ULL;
     for (int gy = 0; gy < 8; gy++) {
-        size_t y = (size_t)(64 + gy * 136);
+        size_t y = (size_t)(96 + gy * 132);
         for (int gx = 0; gx < 8; gx++) {
             size_t x = (size_t)(120 + gx * 240);
             h ^= (uint64_t)fb[y * TG_SCREEN_W + x];
@@ -410,7 +454,10 @@ __attribute__((visibility("default"))) int CoreRoot__DoesNeedUpdate(void *root) 
         refresh_front_fb(cur_frames);
         if (cfg.enabled && !hidden && !__atomic_load_n(&g_flight_hidden, __ATOMIC_ACQUIRE)) {
             uint32_t *fb = pick_front_fb();
-            if (fb) snow_patch_stamp(&g_patch, &g_sim, fb, TG_SCREEN_W, TG_SCREEN_H, TG_SCREEN_W);
+            if (fb) {
+                sync_snow_exclusions();
+                snow_patch_stamp(&g_patch, &g_sim, fb, TG_SCREEN_W, TG_SCREEN_H, TG_SCREEN_W);
+            }
         }
     }
     return need;
@@ -436,15 +483,24 @@ __attribute__((visibility("default"))) void CoreRoot__EndUpdate(void *root) {
         snow_cfg cfg = unpack_cfg(__atomic_load_n(&g_cfg_word, __ATOMIC_ACQUIRE));
         int hidden = g_disp && g_disp->gui_hidden && g_disp->gui_hidden();
         if (cfg.enabled && !hidden) {
-            /* Track which dmabuf EW just drew into (handles double-buffering). */
+            /* Only stamp immediately when we unambiguously identified the buffer EW
+             * just drew into; otherwise let DoesNeedUpdate(!need) / ui_step handle
+             * flip parity without polluting g_pre_hash for sibling mods. */
+            int matched = -1;
             for (int i = 0; i < g_nfbs; i++) {
                 if (fb_sample_hash(g_fbs[i]) != g_pre_hash[i]) {
+                    matched = i;
                     g_front_fb = g_fbs[i];
                     break;
                 }
             }
-            uint32_t *fb = pick_front_fb();
-            if (fb) snow_patch_stamp(&g_patch, &g_sim, fb, TG_SCREEN_W, TG_SCREEN_H, TG_SCREEN_W);
+            if (matched >= 0) {
+                uint32_t *fb = pick_front_fb();
+                if (fb) {
+                    sync_snow_exclusions();
+                    snow_patch_stamp(&g_patch, &g_sim, fb, TG_SCREEN_W, TG_SCREEN_H, TG_SCREEN_W);
+                }
+            }
         }
     }
 }
@@ -941,6 +997,7 @@ static void ui_step(void *arg) {
     uint64_t sim_us = mono_us() - ts0;
 
     uint64_t tp0 = mono_us();
+    sync_snow_exclusions();
     uint32_t px_n = snow_patch_stamp(&g_patch, &g_sim, fb, TG_SCREEN_W, TG_SCREEN_H, TG_SCREEN_W);
     uint64_t patch_us = mono_us() - tp0;
 
@@ -1272,6 +1329,10 @@ __attribute__((visibility("default"))) int tg_mod_init(const tg_host *host) {
     }
 
     load_config();
+    g_zones = tg_gfx0_zones_acquire(host);
+    if (g_zones && g_zones->set_evict) {
+        g_zones->set_evict(TG_GFX0_SLOT_SNOW, on_zone_evict, NULL);
+    }
     __atomic_store_n(&g_active, 1, __ATOMIC_RELEASE);
 
     pthread_t t;

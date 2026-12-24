@@ -1,7 +1,7 @@
 // Device over the system `adb` binary (platform-tools). Works next to a
 // running adb server and `adb shell` in another terminal.
 import { execFile, spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createReadStream, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { connect, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -145,6 +145,21 @@ export class AdbDevice implements Device {
     }
   }
 
+  async pullStream(path: string, onChunk: (chunk: Uint8Array) => void | Promise<void>): Promise<void> {
+    const dir = mkdtempSync(join(tmpdir(), "tg-pull-"));
+    try {
+      const f = join(dir, "f");
+      const r = await adb([...this.sel, "pull", path, f], { timeoutMs: 600_000 });
+      if (r.code !== 0) throw new Error(`adb pull ${path}: ${r.err.trim() || r.out.toString().trim()}`);
+      for await (const chunk of createReadStream(f, { highWaterMark: 256 * 1024 })) {
+        const buf = chunk as Buffer;
+        if (buf.length) await onChunk(new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength));
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
   /** The server runs in `adb shell -T` (kept open: its stdin ending ends the server); the frames go
    *  through `adb forward` to its abstract socket, not through adb's stdio, which Windows'
    *  adb.exe translates as text. */
@@ -176,8 +191,8 @@ export class AdbDevice implements Device {
   }
 }
 
-/** The one connected goggle (or the one named by --serial / $ANDROID_SERIAL), made permissive
- *  by the host's server (adblink.ts; refused where that does not take). `platformHint`: what the DUML
+/** The one connected goggle (or the one named by --serial / $ANDROID_SERIAL). SELinux stays as it is:
+ *  the host's server switches it when it starts (adblink.ts). `platformHint`: what the DUML
  *  handshake said, for goggles whose properties do not say. */
 export async function connectDevice(serial?: string, platformHint?: string): Promise<AdbDevice> {
   if (!adbAvailable()) throw new Error("adb not found: install Android platform-tools (or set $ADB)");

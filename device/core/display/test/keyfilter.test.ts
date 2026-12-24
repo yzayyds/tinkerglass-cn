@@ -79,14 +79,53 @@ test("the console's key with a shown GUI whose lease claims other keys: it fires
   assert.deepEqual(r, ["0 0 0", "fired 1"]);
 });
 
+test("the Motion 3's joystick left fires the console too", () => {
+  const MOTION_LEFT = 102;
+  const [r] = run([`trigger ${LEFT} ${MOTION_LEFT}`, key(MOTION_LEFT, 1), key(MOTION_LEFT, 0), SYN, "read"]);
+  assert.deepEqual(r, ["0 0 0", "fired 1"]);
+});
+
+test("the Motion 3's trigger behind an app: no new contact, positions pass, a contact the UI got ends", () => {
+  const EV_ABS = 3, X = 53, ID = 57;
+  const abs = (code: number, value: number) => `ev ${EV_ABS} ${code} ${value}`;
+  const id = (value: number) => `${EV_ABS} ${ID} ${value}`;
+  const [got, ends, blocked, held, next] = run([
+    "touch 0", abs(ID, 1), "read",
+    "touch 1", abs(ID, -1), "read",
+    abs(ID, 2), abs(X, 5), "read",
+    "touch 0", abs(ID, -1), "read",
+    abs(ID, 3), "read",
+  ]);
+  assert.deepEqual(got, [id(1)]);
+  assert.deepEqual(ends, [id(-1)]);
+  assert.deepEqual(blocked, [`${EV_ABS} ${X} 5`]);
+  assert.deepEqual(held, [], "its start was dropped, so its end is too");
+  assert.deepEqual(next, [id(3)]);
+});
+
 test("a trigger press stays ours after the trigger is disarmed (the home screen left meanwhile)", () => {
   const [first, rest] = run([`trigger ${LEFT}`, key(LEFT, 1), "read", "trigger 0", key(LEFT, 2), key(LEFT, 0), "read"]);
   assert.deepEqual(first, ["fired 1"]);
   assert.deepEqual(rest, [], "neither the repeat nor the release reaches the UI");
 });
 
+test("the app the trigger started got its release: the next press is a trigger again, or the UI's when disarmed", () => {
+  const [first, again, ui] = run([`trigger ${LEFT}`, key(LEFT, 1), "read", key(LEFT, 1), key(LEFT, 2), "read",
+    "trigger 0", key(LEFT, 1), key(LEFT, 2), key(LEFT, 0), "read"]);
+  assert.deepEqual(first, ["fired 1"]);
+  assert.deepEqual(again, ["fired 1"], "its repeat is still dropped");
+  assert.deepEqual(ui, [`1 ${LEFT} 1`, `1 ${LEFT} 2`, `1 ${LEFT} 0`]);
+});
+
 test("disarmed: the key goes to the UI; a press the UI got keeps its repeats and release when armed later", () => {
   const [ui, later] = run([key(LEFT, 1), "read", `trigger ${LEFT}`, key(LEFT, 2), key(LEFT, 0), key(LEFT, 1), "read"]);
   assert.deepEqual(ui, [`1 ${LEFT} 1`]);
   assert.deepEqual(later, [`1 ${LEFT} 2`, `1 ${LEFT} 0`, "fired 1"], "the next press is a trigger again");
+});
+
+test("a trigger's release that never came (the console grabbed the buttons first) does not cost the next press", () => {
+  const [first, again, off] = run([`trigger ${LEFT}`, key(LEFT, 1), "read", key(LEFT, 1), "read", "trigger 0", key(LEFT, 1), key(LEFT, 2), "read"]);
+  assert.deepEqual(first, ["fired 1"]);
+  assert.deepEqual(again, ["fired 1"], "it opens the console again");
+  assert.deepEqual(off, [`1 ${LEFT} 1`, `1 ${LEFT} 2`], "away from the home screen the UI gets the press and its repeats");
 });

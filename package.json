@@ -57,6 +57,7 @@
     "@yume-chan/stream-extra": "^2.6.1",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
+    "commander": "^15.1.0",
     "fflate": "^0.8.3",
     "semver": "^7.7.2"
   },

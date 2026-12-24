@@ -292,6 +292,52 @@ int tgc_session_running(void) {
     return running;
 }
 
+/* The log can grow by 30 KB/s while a report comes every 1 to 6 s: look further back only when needed. */
+#define REPORT_TAIL_MIN (64 << 10)
+#define REPORT_TAIL_MAX (1 << 20)
+
+int tgc_dji_report(const char *key, char *out, size_t n) {
+    char path[TGC_PATH_MAX];
+    FILE *f = fopen(tgc_path(path, sizeof path, TG_PATH_BLACKBOX_LOG), "re");
+    if (!f) return 0;
+    int found = 0;
+    long size = fseek(f, 0, SEEK_END) == 0 ? ftell(f) : 0;
+    for (long want = REPORT_TAIL_MIN; size > 0 && !found && want <= REPORT_TAIL_MAX; want *= 4) {
+        long take = size > want ? want : size;
+        char *buf = malloc((size_t)take + 1);
+        if (!buf || fseek(f, size - take, SEEK_SET) != 0) { free(buf); break; }
+        size_t got = fread(buf, 1, (size_t)take, f);
+        for (size_t i = 0; i < got; i++) if (!buf[i]) buf[i] = ' ';   /* a power cut can leave NULs in the log */
+        buf[got] = 0;
+        /* a line still being written has no newline yet: not complete */
+        char *last = NULL, *end = NULL;
+        for (char *q = strstr(buf, key); q; q = strstr(q + 1, key)) {
+            char *nl = strchr(q, '\n');
+            if (!nl) break;
+            last = q; end = nl;
+        }
+        if (last) { *end = 0; snprintf(out, n, "%s", last); found = 1; }
+        free(buf);
+        if (take == size) break;
+    }
+    fclose(f);
+    return found;
+}
+
+/* "DUSS7F  : 1,10,real_soc:97,bat_on_charge:1,...,temperature:250,...". Nothing else exposes it:
+ * there is no /sys/class/power_supply and no battery service. */
+int tgc_battery(int *soc, int *charging, int *temp_c10) {
+    char l[256];
+    int v = 0, ch = 0, t = 0;
+    if (!tgc_dji_report("real_soc:", l, sizeof l) || sscanf(l, "real_soc:%d", &v) != 1) return 0;
+    const char *c = strstr(l, "bat_on_charge:"), *tt = strstr(l, "temperature:");
+    int has_t = tt && sscanf(tt, "temperature:%d", &t) == 1;
+    *soc = v;
+    *charging = c && sscanf(c, "bat_on_charge:%d", &ch) == 1 && ch != 0;
+    *temp_c10 = has_t ? t : 0;
+    return has_t ? 2 : 1;
+}
+
 int tgc_power_request(int off) {
     char p[TGC_PATH_MAX];
     if (!tgc_session_running()) { errno = ESRCH; return -1; }

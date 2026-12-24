@@ -18,6 +18,8 @@ export interface Device {
   /** Write the file's bytes; the transport sets no mode (`pushFile` does). */
   push(path: string, data: Uint8Array): Promise<void>;
   pull(path: string, max?: number): Promise<Uint8Array>;
+  /** Stream a file's bytes in chunks (avoids buffering large files in RAM). */
+  pullStream?(path: string, onChunk: (chunk: Uint8Array) => void | Promise<void>): Promise<void>;
   /** The host's control protocol server (adblink.ts): run `cmd` in the root shell and keep that
    *  shell open (its stdin ending ends the server), wait until a line of its stdout is `ready`
    *  (at most `timeoutMs`), then connect to the abstract Unix socket `socket` on the goggles. The

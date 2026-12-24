@@ -52,17 +52,70 @@ export async function screenshot(dev: Device, opts: { scale?: number; opaque?: b
 
 // ---- the panel: what the display really shows ---------------------------------------------
 //
-// The UI canvas above is one layer of several. The FPV video and the front cameras are on the
-// display controller's (VOP 0) video plane, so a UI screenshot shows them black. The panel shot
-// reads the VOP's own register state (/proc/display/regcfg: per plane the read address, stride,
-// crop, offset, alpha, and the YUV→RGB matrix) and the buffers those registers point at, from
-// /dev/mem (the root ADB shell may, also under enforcing). Read-only.
+// The UI canvas above is one layer of several: the FPV video, the front cameras and an app's
+// picture are layers of their own. The display controller (VOP 0) blends them and, in the stock
+// 1080p mode, also writes the finished picture back to memory for dji_media_server (its "plane"
+// 7, `wrb`). The panel shot is that picture, read from /dev/mem (the root ADB shell may, also
+// under enforcing). Read-only.
 //
-// The planes are blended here, from those registers. The VOP's own write-back of its output
-// (plane 7) is not used: dji_media_server runs it only in the stock 1080p mode, as one-shot
-// frames into a ring of buffers, so it is there in some reads and not in others. Display effects
-// the blend cannot reproduce (dimming, peaking, zebra, false colour, clipping, other blend
-// algorithms) are reported in `notes`, never ignored.
+// Where the write-back is off (the 720p camera mode), the layers are blended here instead, from
+// the VOP's register state (/proc/display/regcfg: per plane the read address, stride, crop,
+// offset, alpha, and the YUV→RGB matrix) and the buffers those registers point at. `notes` says
+// so, and names what that blend cannot reproduce (dimming, peaking, zebra, false colour,
+// clipping, other blend algorithms).
+
+/** Frames the write-back has buffers for: it writes them in turn, 30 to 50 a second, so a finished
+ *  one stays untouched while the next RING - 1 are written. */
+const RING = 5;
+const BLOCK = 65536;   // the fastest to copy; the picture starts somewhere in the first one
+/** A file of its own per shot, so that two at once do not take each other's. */
+const shotFile = (dir: string) => `${dir}/tg-panel-${crypto.randomUUID()}.raw`;
+const OUTPUT_DIR = "/tmp";   // RAM: on flash the copy can stall for longer than a round
+
+/** Copy one finished write-back frame to `file` and print its line of /proc/display/plane, or
+ *  why there is none. The driver shows the buffer only while it is written, with a frame count:
+ *  the count moving on means finished, and moving less than RING until the copy is done means
+ *  not overwritten meanwhile. Polls with shell builtins and at a high priority: with the CPU busy
+ *  every process start costs a frame or two. */
+const outputScript = (file: string) => `renice -n -20 -p $$ >/dev/null 2>&1
+s() { o=; a=; while read -r x y; do
+  case "$x $y" in "plane 7"*) o=1;; "VOP 1"*) break;; esac
+  [ "$o" ] || continue
+  case "$x $y" in *"user disabled"*) echo off; exit;; *"phy: 0x"*) f=$y; a=\${y##*phy: };; "frame cnt: "*) c=\${y#cnt: }; c=\${c%%,*}; break;; esac
+done </proc/display/plane; }
+n=0; c=0
+while [ $n -lt 300 ]; do
+  s; n=$((n+1)); [ "$a" ] || continue
+  A=$((a)); C=$c; F=$f; w=\${f#*res: }; h=\${w#*x}; w=\${w%%x*}; h=\${h%%,*}
+  while [ "$c" = "$C" ] && [ $n -lt 300 ]; do s; n=$((n+1)); done
+  [ "$c" = "$C" ] && break
+  dd if=/dev/mem bs=${BLOCK} skip=$((A/${BLOCK})) count=$(((A%${BLOCK}+w*h*4+${BLOCK}-1)/${BLOCK})) of=${file} 2>/dev/null || { echo nocopy; exit; }
+  s; d=$((c-C)); [ $d -gt 0 ] && [ $d -lt ${RING} ] && { echo "$F"; exit; }
+  n=$((n+15))
+done
+echo none`;
+
+/** The VOP's finished picture (RGBA), or why it cannot be had. */
+async function readOutput(dev: Device): Promise<{ w: number; h: number; rgba: Uint8Array } | string> {
+  const file = shotFile(OUTPUT_DIR);
+  try {
+    const line = (await dev.sh(outputScript(file))).out.trim();
+    if (line === "off") return "the display does not write its output back in this mode";
+    if (line === "nocopy") return `the display's output could not be copied to ${OUTPUT_DIR}`;
+    const m = /res: (\d+)x(\d+), fmt: ([\w-]+).*phy: (0x[0-9a-f]+)/.exec(line);
+    if (!m) return "no finished frame of the display's output could be read";
+    if (m[3] !== "rgb888-i32") return `the display's output has the format ${m[3]}`;
+    const w = Number(m[1]), h = Number(m[2]), blocks = await dev.pull(file).catch(() => null);
+    if (!blocks) return "the copy of the display's output could not be read";
+    const px = blocks.subarray(Number(m[4]) % BLOCK);
+    if (px.length < w * h * 4) return "short read of the display's output";
+    const rgba = new Uint8Array(w * h * 4);
+    for (let i = 0; i < rgba.length; i += 4) {   // B G R x in memory
+      rgba[i] = px[i + 2]; rgba[i + 1] = px[i + 1]; rgba[i + 2] = px[i]; rgba[i + 3] = 255;
+    }
+    return { w, h, rgba };
+  } finally { await dev.sh(`rm -f ${file}`); }
+}
 
 /** One VOP's registers from /proc/display/regcfg (`"name" : 12 ,` or `"name" : [ 1,2] ,`). */
 export type Regs = Map<string, number[]>;
@@ -115,20 +168,24 @@ const CSC_709 = { m: [1192, 0, 1836, 1192, -218, -546, 1192, 2163, 0], y0: 16, c
 const signed13 = (v: number) => (v >= 4096 ? v - 8192 : v);
 
 /** VOP 0's planes from its registers (regcfg) and which planes are enabled in which order
- *  (/proc/display/plane, the driver's view). */
-export function parsePanelLayout(regcfg: string, plane: string): PanelLayout {
+ *  (/proc/display/plane, the driver's view). A plane that lost its place to another one is still
+ *  enabled there; only /proc/display/status has it at order -1, not on the panel. */
+export function parsePanelLayout(regcfg: string, plane: string, status = ""): PanelLayout {
   const r = parseRegcfg(regcfg, 0);
   const reg = (name: string, i = 0) => r.get(name)?.[i];
   const W = reg("frame_fmt0_hactive"), H = reg("frame_fmt0_vactive");
   if (!W || !H) throw new Error("no panel shot: /proc/display/regcfg has no VOP 0 frame size");
   const notes: string[] = [];
   const planes: PanelPlane[] = [];
-  const vop0 = plane.split(/^VOP 1\b/m)[0].split(/^VOP 0\b/m)[1] ?? "";
+  const ofVop0 = (text: string) => text.split(/^VOP 1\b/m)[0].split(/^VOP 0\b/m)[1] ?? "";
+  const vop0 = ofVop0(plane);
+  const unplaced = new Set([...ofVop0(status).matchAll(/plane (\d+) -\s*\w+: order\s+-1\b/g)].map((m) => Number(m[1])));
   for (const block of vop0.split(/^\s*plane /m).slice(1)) {
     const head = /^(\d+)\s*-\s*(\w+)/.exec(block);
     if (!head || !/actually enabled/.test(block)) continue;
     const id = Number(head[1]), map = REG_OF[id];
     if (!map) continue;                                   // not a plane we can read (the write-back, 7)
+    if (unplaced.has(id)) { notes.push(`plane ${id} (${head[2]}) is not on the panel: another plane has its place`); continue; }
     const fmtName = /fmt:\s*([\w-]+)/.exec(block)?.[1] ?? "?";
     const fmt = FMT[fmtName];
     if (!fmt) { notes.push(`plane ${id} (${head[2]}) left out: format ${fmtName} not supported`); continue; }
@@ -219,18 +276,19 @@ export function downscale(w: number, h: number, rgba: Uint8Array, s: number): { 
   return { w: ow, h: oh, rgba: out };
 }
 
-const PANEL_TMP = "/data/local/tmp/tg-panel.raw";
-
 /** Read physical memory ranges in one shell call (whole pages, trimmed here). */
 async function readPhys(dev: Device, ranges: { addr: number; len: number }[]): Promise<Uint8Array[]> {
   const reads = ranges.map((r) => {
     const off = r.addr % 4096, pages = Math.ceil((off + r.len) / 4096);
     return { off, pages, len: r.len, cmd: `dd if=/dev/mem bs=4096 skip=${Math.floor(r.addr / 4096)} count=${pages} 2>/dev/null` };
   });
-  const dd = await dev.sh(`{ ${reads.map((r) => r.cmd).join("; ")}; } > ${PANEL_TMP}`);
-  if (dd.code !== 0) throw new Error(`no panel shot: reading /dev/mem failed (${dd.out.trim()})`);
+  const file = shotFile("/data/local/tmp");
   let raw: Uint8Array;
-  try { raw = await dev.pull(PANEL_TMP); } finally { await dev.sh(`rm -f ${PANEL_TMP}`); }
+  try {
+    const dd = await dev.sh(`{ ${reads.map((r) => r.cmd).join("; ")}; } > ${file}`);
+    if (dd.code !== 0) throw new Error(`no panel shot: reading /dev/mem failed (${dd.out.trim()})`);
+    raw = await dev.pull(file);
+  } finally { await dev.sh(`rm -f ${file}`); }
   let at = 0;
   return reads.map((r) => {
     if (raw.length < at + r.off + r.len) throw new Error("no panel shot: short read from /dev/mem");
@@ -240,19 +298,22 @@ async function readPhys(dev: Device, ranges: { addr: number; len: number }[]): P
   });
 }
 
-/** What the panel shows right now: video (FPV, front cameras) and UI, the planes' buffers blended
- *  here. No session needed. Buffers are read while live, so motion may tear. */
+/** What the panel shows right now (video, cameras, UI): the display's own output, or its layers
+ *  blended here where it has none (then `notes` says so, and motion may tear). No session needed. */
 export async function panelShot(dev: Device, opts: { scale?: number } = {}): Promise<Shot> {
   const scale = SCALES.includes(opts.scale ?? 1) ? (opts.scale ?? 1) : 1;
-  const st = await dev.sh("cat /proc/display/regcfg; echo __tg_planes__; cat /proc/display/plane");
+  const out = await readOutput(dev);
+  if (typeof out !== "string") return { ...downscale(out.w, out.h, out.rgba, scale), scale, notes: [] };
+  const st = await dev.sh("cat /proc/display/status 2>/dev/null; echo __tg_part__; cat /proc/display/regcfg; echo __tg_part__; cat /proc/display/plane");
   if (st.code !== 0) throw new Error(`no panel shot: cannot read /proc/display (${st.out.trim()})`);
-  const [regcfg, plane = ""] = st.out.split("__tg_planes__");
-  const layout = parsePanelLayout(regcfg, plane);
+  const [status, regcfg, plane] = st.out.split("__tg_part__");
+  const layout = parsePanelLayout(regcfg, plane, status);
+  if (!/^VOP 0\b/m.test(status)) layout.notes.push("whether every plane is on the panel is not known: /proc/display/status cannot be read");
   if (!layout.planes.length) throw new Error("no panel shot: VOP 0 has no enabled plane with a readable buffer");
   const ranges = layout.planes.map(planeRanges);
   const flat = await readPhys(dev, ranges.flat());
   let k = 0;
   const bufs = ranges.map((rs) => rs.map(() => flat[k++]));
   const shot = downscale(layout.w, layout.h, compositePanel(layout, bufs), scale);
-  return { ...shot, scale, notes: layout.notes };
+  return { ...shot, scale, notes: [`put together from the display's layers: ${out}`, ...layout.notes] };
 }

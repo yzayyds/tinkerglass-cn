@@ -64,6 +64,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/input.h>
+#include <poll.h>
 #include <pthread.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -71,6 +72,7 @@
 #include <string.h>
 #include <sys/file.h>
 #include <linux/major.h>
+#include <sys/eventfd.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
@@ -84,12 +86,14 @@
 #include "tg.h"
 #include "tgc.h"
 #include "keyfilter.h"
+#include "layers.h"
 #include "slide.h"
 #include "tutorial.h"
 #include "bgsupp.h"
 #include "badge.h"
 #include "doubletap.h"
 #include "uisound.h"
+#include "cull.h"
 
 TG_MOD("core.display");
 
@@ -116,6 +120,13 @@ static volatile int g_console_key;   /* setting "console_key" */
 static unsigned g_claim[MAX_CLAIM];  /* the lease's keys, kept from a shown UI while it is not busy */
 static volatile int g_nclaim;
 static volatile int g_active;        /* tg_mod_init ran: this is the modded dji_glasses */
+
+static int g_wake = -1;               /* eventfd: the worker looks now, not at its next 20 ms round */
+
+static void worker_wake(void) {
+    uint64_t one = 1;
+    if (g_wake >= 0) (void)!write(g_wake, &one, sizeof one);
+}
 
 static long mono_ms(void) {
     struct timespec ts;
@@ -228,7 +239,8 @@ int duss_hal_display_push_frame(void *handle, int plane, void *frame) {
     if (plane == g_gui_plane) __atomic_store_n(&g_gui_last, frame, __ATOMIC_RELAXED);
     if (!g_real_push_frame)   /* preloaded into a process where we were never initialised */
         g_real_push_frame = (push_frame_fn)tg_sym_next("duss_hal_display_push_frame", (const void *)duss_hal_display_push_frame);
-    return g_real_push_frame ? g_real_push_frame(handle, plane, frame) : 0;
+    int r = g_real_push_frame ? g_real_push_frame(handle, plane, frame) : 0;
+    return r;
 }
 
 /* ---- EVIOCGRAB block ------------------------------------------------------ */
@@ -254,12 +266,25 @@ static kf_state g_kf;
 static unsigned long g_kf_dropped;   /* button events kept from the UI, logged per app */
 static const unsigned g_kf_codes[] = {
     TG_KEY_BACK_CODE, TG_KEY_OK_CODE, TG_KEY_UP_CODE, TG_KEY_DOWN_CODE, TG_KEY_LEFT_CODE, TG_KEY_RIGHT_CODE,
+    TG_MOTION_BACK_CODE, TG_MOTION_UP_CODE, TG_MOTION_DOWN_CODE, TG_MOTION_LEFT_CODE, TG_MOTION_RIGHT_CODE,
+    TG_MOTION_CLICK_CODE, TG_MOTION_CCW_CODE, TG_MOTION_CW_CODE,
 };
 
 static int is_evdev(int fd) {
     struct stat st;
     return fstat(fd, &st) == 0 && S_ISCHR(st.st_mode) && major(st.st_rdev) == INPUT_MAJOR &&
            minor(st.st_rdev) >= 64;   /* event0.. ; mice/js have lower minors */
+}
+
+static int is_motion_touch(int fd) {
+    char name[80] = "";
+    return syscall(__NR_ioctl, fd, EVIOCGNAME(sizeof name - 1), name) >= 0 && !strcmp(name, TG_MOTION_TOUCH_DEV);
+}
+
+static int has_contact(const struct input_event *ev, size_t n) {
+    for (size_t i = 0; i < n; i++)
+        if (ev[i].type == EV_ABS && ev[i].code == ABS_MT_TRACKING_ID) return 1;
+    return 0;
 }
 
 static ssize_t ui_read(int fd, void *buf, size_t count) {
@@ -281,15 +306,25 @@ static ssize_t ui_read(int fd, void *buf, size_t count) {
             drop = g_claim;
             ndrop = __atomic_load_n(&g_nclaim, __ATOMIC_ACQUIRE);
         }
-        /* the console key, only where the UI itself would ignore it (see ui_tick) and LEFT is nobody's
+        /* the console key, only where the UI itself would ignore it (see ui_tick) and it is nobody's
          * else: not behind a popup or a hidden GUI, not among a shown GUI's claimed keys (analog's
          * lease shows the GUI and claims only UP) */
-        unsigned trigger = __atomic_load_n(&g_console_key, __ATOMIC_RELAXED) &&
-                           !kf_watched(TG_KEY_LEFT_CODE, drop, ndrop) &&
-                           __atomic_load_n(&g_ui_home, __ATOMIC_RELAXED) ? TG_KEY_LEFT_CODE : 0;
+        int console = __atomic_load_n(&g_console_key, __ATOMIC_RELAXED) && __atomic_load_n(&g_ui_home, __ATOMIC_RELAXED);
+        unsigned triggers[2];
+        int ntriggers = 0;
+        if (console && !kf_watched(TG_KEY_LEFT_CODE, drop, ndrop)) {
+            triggers[ntriggers++] = TG_KEY_LEFT_CODE;
+            triggers[ntriggers++] = TG_MOTION_LEFT_CODE;
+        }
         int fired = 0;
-        size_t n = kf_filter(&g_kf, (struct input_event *)buf, in, drop, ndrop, g_kf_codes, ncodes, trigger, &fired);
-        if (fired) __atomic_store_n(&g_console_want, 1, __ATOMIC_RELAXED);
+        size_t n = kf_filter(&g_kf, (struct input_event *)buf, in, drop, ndrop, g_kf_codes, ncodes, triggers,
+                             ntriggers, &fired);
+        if (has_contact((struct input_event *)buf, n) && is_motion_touch(fd))
+            n = kf_touch(&g_kf, (struct input_event *)buf, n, ndrop == ncodes);
+        if (fired) {
+            __atomic_store_n(&g_console_want, 1, __ATOMIC_RELEASE);
+            worker_wake();
+        }
         if (n < in) __atomic_fetch_add(&g_kf_dropped, in - n, __ATOMIC_RELAXED);
         if (n) return (ssize_t)(n * sizeof(struct input_event));
         /* only filtered keys: a non-blocking reader is told "nothing yet", a
@@ -389,7 +424,8 @@ static struct {
 static int g_ew_ok = -1;
 /* The mapped frame file of one popup. The worker creates it; popup_remove (UI thread, posted
  * after every apply that uses it) unmaps and frees it. */
-typedef struct { tg_popup_hdr *map; size_t len; int fd; ino_t ino; } popmap;
+typedef struct { tg_popup_hdr *map; size_t len; int fd; dev_t dev; ino_t ino; const uint32_t *screen; } popmap;
+static int g_popup_maps;    /* popup frames mapped, those waiting for popup_remove too */
 static popmap *g_pm;                         /* worker only */
 static volatile int g_pop_pending;           /* an apply is queued */
 static volatile uint32_t g_pop_have;         /* the frame the bitmap holds (0: none usable) */
@@ -397,9 +433,18 @@ static volatile uint32_t g_pop_have;         /* the frame the bitmap holds (0: n
 static void *g_pop_view, *g_pop_raw, *g_pop_group, *g_pop_parent;
 static popmap *g_pop_pm;                     /* the popup the view shows */
 static XRect g_pop_at;                       /* where the group is now (root coordinates) */
-static long g_slide_t0 = -1;                 /* monotonic ms the slide-in started; -1: none */
+static long g_slide_at = -1, g_slide_t;      /* the slide-in: monotonic ms of its last round (-1: none), its time so far */
 static void *g_pop_spare;                    /* a bitmap a failed popup left, for the next of its size */
 static XPoint g_pop_spare_sz;
+static cull_map g_cull;              /* what the shown card hides (UI thread) */
+/* While the card slides in, a still picture of the screen before it stands in for the UI's views on
+ * its way: painting DJI's icons again for every step took 30 to 40 ms of the step's 70. */
+static void *g_still_view, *g_still_root;    /* NULL: not shown */
+static void *g_still_raw;                    /* its bitmap before it shows; a popup that never showed leaves it for the next */
+static XPoint g_still_sz;
+static XRect g_still_at;
+static popmap *g_still_pm;                   /* the popup it was taken for */
+static unsigned long g_still_frames;         /* g_frames when the slide ended */
 
 /* McTutorial::Manager::init() */
 __attribute__((visibility("default"))) void _ZN10McTutorial7Manager4initEv(void *self) {
@@ -450,28 +495,81 @@ static void popup_ack(int on) {
     if (fd >= 0) close(fd);
 }
 
+static void still_drop(void) {
+    if (g_still_root) {
+        E.remove(g_still_root, g_still_view);     /* the UI's garbage now, its bitmap too */
+        E.invalidate(g_still_root, g_still_at);   /* what changed meanwhile */
+    }
+    g_still_view = g_still_root = NULL;
+    g_still_pm = NULL;
+}
+
+/* UI thread, before the popup's first frame: copy the screen where the card will pass. pm->screen is
+ * the buffer shown last; only this thread draws the next ones, so it holds still meanwhile. Only the
+ * bitmap is made here: the UI frees an object that is in no group at the end of its round. */
+static void still_take(void *arg) {
+    popmap *pm = arg;
+    const tg_popup_hdr *hd = pm->map;
+    XPoint sz = { TG_SCREEN_W - hd->x, hd->h }, dl = { 0, 0 };
+    if (g_pop_view || g_still_root || ew_load() <= 0) return;
+    if (!g_still_raw || g_still_sz.x != sz.x || g_still_sz.y != sz.y) g_still_raw = E.create_bmp(EW_FMT_RGBA, sz, dl, 1);
+    g_still_sz = sz;
+    unsigned char *lk = g_still_raw ? E.lock_bmp(g_still_raw, 0, (XRect){ 0, 0, sz.x, sz.y }, 0, 1) : NULL;
+    if (!lk) return;
+    unsigned char *px = *(unsigned char **)lk;
+    int pitch_x = *(int *)(lk + 8), pitch_y = *(int *)(lk + 12);
+    int ok = px && pitch_x == 4 && pitch_y >= sz.x * 4;
+    for (int y = 0; ok && y < sz.y; y++)
+        memcpy(px + (size_t)y * pitch_y, pm->screen + (size_t)(hd->y + y) * TG_SCREEN_W + hd->x, (size_t)sz.x * 4);
+    E.unlock_bmp(lk);
+    if (ok) g_still_pm = pm;
+}
+
+/* UI thread, just before the popup's group is added: the picture below it */
+static void still_show(void *root, const popmap *pm) {
+    if (g_still_pm != pm) return;
+    unsigned char *res = E.new_obj(E.vmt_res_bmp, 0);
+    void *view = res ? E.new_obj(E.vmt_image, 0) : NULL;
+    if (!view) return;
+    res_wrap(res, g_still_raw);
+    g_still_raw = NULL;
+    g_still_at = (XRect){ pm->map->x, pm->map->y, TG_SCREEN_W, pm->map->y + pm->map->h };
+    E.set_bounds(view, g_still_at);
+    E.set_bitmap(view, res);
+    E.add(root, view, 0);
+    g_still_view = view;
+    g_still_root = root;
+}
+
 static void popup_remove(void *arg) {
     popmap *pm = arg;
+    if (pm == g_still_pm) still_drop();
     if (pm == g_pop_pm) {
         popup_ack(0);
         if (g_pop_group && g_pop_parent) {
             E.remove(g_pop_parent, g_pop_group);
             E.invalidate(g_pop_parent, g_pop_at);
         }
-        g_slide_t0 = -1;
+        g_slide_at = -1;
         /* the group, the view, its ResourcesBitmap and the bitmap are the UI's garbage now */
         g_pop_group = g_pop_view = g_pop_raw = NULL;
         g_pop_pm = NULL;
+        cull_reset(&g_cull, 0, 0);
         __atomic_store_n(&g_pop_have, 0, __ATOMIC_RELAXED);
     }
     munmap(pm->map, pm->len);
+    /* a crashed app leaves its file, which takes RAM; a live one holds a lock on it (emptied under
+     * a mapping, it would crash the app) */
+    if (flock(pm->fd, LOCK_EX | LOCK_NB) == 0 && ftruncate(pm->fd, 0) < 0) TG_LOG(H, TG_WARN, "popup: frame file not emptied: %s", strerror(errno));
     close(pm->fd);
     free(pm);
+    __atomic_sub_fetch(&g_popup_maps, 1, __ATOMIC_RELEASE);
 }
 
 /* Copy `a` of the frame straight from the frame file into the bitmap (BGRA in memory on both
- * sides). The lock's pixel pointer is the area's first pixel. */
-static int popup_copy(void *raw, const tg_popup_hdr *hd, tg_popup_rect a) {
+ * sides). The lock's pixel pointer is the area's first pixel. With `cull`, note what it hides, strip
+ * by strip while the pixels are in the cache. */
+static int popup_copy(void *raw, const tg_popup_hdr *hd, tg_popup_rect a, cull_map *cull) {
     XRect area = { a.x0, a.y0, a.x1, a.y1 };
     unsigned char *lk = E.lock_bmp(raw, 0, area, 0, 1);
     if (!lk) return -1;
@@ -480,8 +578,12 @@ static int popup_copy(void *raw, const tg_popup_hdr *hd, tg_popup_rect a) {
     size_t row = (size_t)(a.x1 - a.x0) * 4;
     int ok = px && pitch_x == 4 && pitch_y >= (int)row;
     const uint32_t *src = tg_popup_pixels((tg_popup_hdr *)hd);
-    for (int y = a.y0; ok && y < a.y1; y++)
-        memcpy(px + (size_t)(y - a.y0) * pitch_y, src + (size_t)y * hd->w + a.x0, row);
+    for (int y = a.y0; ok && y < a.y1;) {
+        int from = y, to = (y / CULL_TILE + 1) * CULL_TILE;
+        for (; y < a.y1 && y < to; y++)
+            memcpy(px + (size_t)(y - a.y0) * pitch_y, src + (size_t)y * hd->w + a.x0, row);
+        if (cull) cull_scan(cull, src, a.x0, from, a.x1, y);
+    }
     E.unlock_bmp(lk);
     return ok ? 0 : -1;
 }
@@ -506,7 +608,8 @@ static void popup_apply(void *arg) {
         void *group = view ? E.new_obj(E.vmt_group, 0) : NULL;
         /* a failure is not retried for this frame (no log line every 20 ms); no ack, so the app
          * goes full screen */
-        const char *why = !group ? "no bitmap, view or group" : popup_copy(raw, hd, a) < 0 ? "bitmap not writable" : NULL;
+        cull_reset(&g_cull, hd->w, hd->h);
+        const char *why = !group ? "no bitmap, view or group" : popup_copy(raw, hd, a, &g_cull) < 0 ? "bitmap not writable" : NULL;
         if (why) {
             TG_LOG(H, TG_WARN, "popup: %s", why);
             if (raw) { g_pop_spare = raw; g_pop_spare_sz = sz; }   /* no call to free one: the next reuses it */
@@ -517,7 +620,8 @@ static void popup_apply(void *arg) {
         XRect r = { TG_SCREEN_W, hd->y, TG_SCREEN_W + hd->w, hd->y + hd->h }, local = { 0, 0, hd->w, hd->h };
         E.set_bounds(group, r);
         g_pop_at = r;
-        g_slide_t0 = mono_ms();
+        g_slide_at = mono_ms();
+        g_slide_t = SLIDE_FRAME_MS;  /* the first paint shows some of the card already */
         E.set_bounds(view, local);
         E.set_bitmap(view, res);
         E.add(group, view, 0);
@@ -525,6 +629,7 @@ static void popup_apply(void *arg) {
          * on close hands it to GlobalDialogLayer, which swallows every button (2026-12-20). The popup's
          * keys come through our filter, not the UI's focus. */
         E.set_enabled(group, 0);
+        still_show(root, pm);
         E.add(root, group, 0);
         g_pop_parent = root;
         g_pop_group = group; g_pop_view = view; g_pop_raw = raw; g_pop_pm = pm;
@@ -532,10 +637,12 @@ static void popup_apply(void *arg) {
         popup_ack(1);
     } else {
         a = tg_popup_area(hd, seq, __atomic_load_n(&g_pop_have, __ATOMIC_RELAXED));
-        if (popup_copy(g_pop_raw, hd, a) < 0) goto out;
+        if (popup_copy(g_pop_raw, hd, a, &g_cull) < 0) goto out;
     }
     /* torn (the app wrote meanwhile): the next frame is copied whole */
-    __atomic_store_n(&g_pop_have, tg_popup_end(hd, seq) ? seq : 0, __ATOMIC_RELAXED);
+    int whole = tg_popup_end(hd, seq);
+    if (!whole) cull_reset(&g_cull, hd->w, hd->h);   /* what was scanned may not be what was copied */
+    __atomic_store_n(&g_pop_have, whole ? seq : 0, __ATOMIC_RELAXED);
     { void (*top)(void *, void *) = (void (*)(void *, void *))tg_sym("CoreGroup__RestackTop");
       if (top) top(g_pop_parent, g_pop_group); }
     XRect dirty = { a.x0, a.y0, a.x1, a.y1 };
@@ -544,16 +651,23 @@ static void popup_apply(void *arg) {
 failed:
     __atomic_store_n(&g_pop_have, seq, __ATOMIC_RELAXED);
 out:
-    __atomic_store_n(&g_pop_pending, 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_pop_pending, 0, __ATOMIC_SEQ_CST);
+    /* the worker skipped a frame that came meanwhile; the same frame again would only spin */
+    uint32_t newest = tg_popup_begin(hd);
+    if (seq && newest && newest != seq) worker_wake();
 }
 
 /* UI thread, every round: move a sliding popup; 1 while it moves. Frames copied meanwhile are
  * invalidated in the group's own coordinates, so they stay right wherever the group is. */
 static int slide_step(void) {
-    if (g_slide_t0 < 0 || !g_pop_group || !g_pop_pm) return 0;
+    /* the card's last step is on the screen: the UI's own views again */
+    if (g_still_root && g_slide_at < 0 && __atomic_load_n(&g_frames, __ATOMIC_RELAXED) != g_still_frames) { still_drop(); return 1; }
+    if (g_slide_at < 0 || !g_pop_group || !g_pop_pm) return 0;
+    long now = mono_ms();
     const tg_popup_hdr *hd = g_pop_pm->map;
-    long t = mono_ms() - g_slide_t0;
-    int x = slide_x(TG_SCREEN_W, hd->x, t, TG_LIMIT_POPUP_SLIDE_MS);
+    g_slide_t = slide_time(g_slide_t, now - g_slide_at);
+    g_slide_at = now;
+    int x = slide_x(TG_SCREEN_W, hd->x, g_slide_t, TG_LIMIT_POPUP_SLIDE_MS);
     if (x != g_pop_at.x1) {
         XRect was = g_pop_at, r = { x, hd->y, x + hd->w, hd->y + hd->h };
         E.set_bounds(g_pop_group, r);
@@ -563,13 +677,16 @@ static int slide_step(void) {
         if (gone.x1 < gone.x2) E.invalidate(g_pop_parent, gone);
         E.invalidate(g_pop_group, (XRect){ 0, 0, hd->w, hd->h });
     }
-    if (x == hd->x) g_slide_t0 = -1;
+    if (x == hd->x) {
+        g_slide_at = -1;
+        g_still_frames = __atomic_load_n(&g_frames, __ATOMIC_RELAXED);
+    }
     return 1;
 }
 
 /* worker: open the frame file of a new popup or overlay (NULL: none, or not a valid one yet) */
 static popmap *popup_map(const char *path) {
-    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    int fd = open(path, O_RDWR | O_CLOEXEC);
     struct stat st;
     if (fd < 0) return NULL;
     if (fstat(fd, &st) < 0 || (size_t)st.st_size < sizeof(tg_popup_hdr)) { close(fd); return NULL; }
@@ -585,8 +702,22 @@ static popmap *popup_map(const char *path) {
     }
     popmap *pm = malloc(sizeof *pm);
     if (!pm) { munmap(m, (size_t)st.st_size); close(fd); return NULL; }
-    *pm = (popmap){ m, (size_t)st.st_size, fd, st.st_ino };
+    *pm = (popmap){ m, (size_t)st.st_size, fd, st.st_dev, st.st_ino, NULL };
     return pm;
+}
+
+static const uint32_t *last_screen(void);
+
+/* An app that died before its frame was mapped leaves it reserved in RAM. A live one holds a lock on it.
+ * Not while any frame is mapped: emptied under a mapping, it would crash the UI. */
+static void popup_ram_reclaim(void) {
+    if (__atomic_load_n(&g_popup_maps, __ATOMIC_ACQUIRE)) return;
+    int fd = open(TG_PATH_RAM_TMP "/" TG_FILE_POPUP_FRAME, O_WRONLY | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0) return;
+    struct stat st;
+    if (flock(fd, LOCK_EX | LOCK_NB) == 0 && fstat(fd, &st) == 0 && st.st_size && ftruncate(fd, 0) < 0)
+        TG_LOG(H, TG_WARN, "popup: frame file not emptied: %s", strerror(errno));
+    close(fd);
 }
 
 /* worker: the popup lock, and new frames (posted to the UI thread one at a time) */
@@ -594,7 +725,7 @@ static void popup_poll(void) {
     int held = lock_held(g_pop_lock, "popup");
     struct stat st;
     /* a mapping of a file that is gone (closed, or replaced by the next app's) ends */
-    if (g_pm && (!held || stat(g_pop, &st) < 0 || st.st_ino != g_pm->ino)) {
+    if (g_pm && (!held || stat(g_pop, &st) < 0 || st.st_dev != g_pm->dev || st.st_ino != g_pm->ino)) {
         if (api_ui_post(popup_remove, g_pm) < 0) return;   /* queue full: next round */
         g_pm = NULL;
     }
@@ -605,8 +736,13 @@ static void popup_poll(void) {
             TG_LOG(H, TG_INFO, "popup closed (%lu button events kept from the UI)", kept);
         }
     }
-    if (!held) return;
-    if (!g_pm && !(g_pm = popup_map(g_pop))) return;
+    if (!held) { popup_ram_reclaim(); return; }
+    if (!g_pm) {
+        if (!(g_pm = popup_map(g_pop))) return;
+        __atomic_add_fetch(&g_popup_maps, 1, __ATOMIC_RELAXED);
+        /* the app says when the file is there, and draws meanwhile */
+        if (!__atomic_load_n(&g_hidden_now, __ATOMIC_RELAXED) && (g_pm->screen = last_screen())) api_ui_post(still_take, g_pm);
+    }
     uint32_t seq = tg_popup_begin(g_pm->map);
     if (!seq || seq == __atomic_load_n(&g_pop_have, __ATOMIC_RELAXED) ||
         __atomic_load_n(&g_pop_pending, __ATOMIC_ACQUIRE)) return;
@@ -674,7 +810,7 @@ static void overlay_apply(void *arg) {
         res = raw ? E.new_obj(E.vmt_res_bmp, 0) : NULL;
         view = res ? E.new_obj(E.vmt_image, 0) : NULL;
         group = view ? E.new_obj(E.vmt_group, 0) : NULL;
-        if (!group || popup_copy(raw, hd, a) < 0) {
+        if (!group || popup_copy(raw, hd, a, NULL) < 0) {
             TG_LOG(H, TG_WARN, "overlay: %s", group ? "bitmap not writable" : "no bitmap, view or group");
             if (raw) { g_ovl_spare = raw; g_ovl_spare_sz = sz; }
             __atomic_store_n(&g_ovl_have, seq, __ATOMIC_RELAXED);   /* not again for this frame */
@@ -682,13 +818,13 @@ static void overlay_apply(void *arg) {
         }
     } else {
         a = tg_popup_area(hd, seq, __atomic_load_n(&g_ovl_have, __ATOMIC_RELAXED));
-        if (popup_copy(raw, hd, a) < 0) goto out;
+        if (popup_copy(raw, hd, a, NULL) < 0) goto out;
     }
     /* torn (the mod wrote meanwhile): the whole of its newest frame, a few times, before anything is drawn; a card
      * that stays torn is not drawn, and the next frame is copied whole */
     for (int again = 0; !tg_popup_end(hd, seq); again++) {
         a = (tg_popup_rect){ 0, 0, hd->w, hd->h };
-        if (again == 3 || !(seq = tg_popup_begin(hd)) || popup_copy(raw, hd, a) < 0) {
+        if (again == 3 || !(seq = tg_popup_begin(hd)) || popup_copy(raw, hd, a, NULL) < 0) {
             if (!g_ovl_group) { g_ovl_spare = raw; g_ovl_spare_sz = sz; }
             __atomic_store_n(&g_ovl_have, 0, __ATOMIC_RELAXED);
             goto out;
@@ -717,7 +853,7 @@ out:
 static void overlay_poll(void) {
     struct stat st;
     int show = lock_held(g_ovl_lock, NULL) && !overlay_blocked();
-    if (g_om && (!show || stat(g_ovl, &st) < 0 || st.st_ino != g_om->ino)) {
+    if (g_om && (!show || stat(g_ovl, &st) < 0 || st.st_dev != g_om->dev || st.st_ino != g_om->ino)) {
         if (api_ui_post(overlay_remove, g_om) < 0) return;   /* queue full: next round */
         g_om = NULL;
     }
@@ -1018,6 +1154,70 @@ static void ui_tick(void) {
         TG_LOG(H, TG_INFO, "background %s (opacity %d)", g_bgs.suppressed ? "suppressed" : "restored", g_bgs.saved);
 }
 
+/* ---- what the popup hides is not drawn (cull.h) ----------------------------- */
+
+/* Draw's clip is on the canvas and already cut to the view. A view that draws into a buffer of its
+ * own has another canvas, where the card's place means nothing. */
+static void *g_cull_canvas;          /* the canvas of the update under way, NULL: draw everything */
+static int g_cull_still;             /* the still picture is right below the card */
+
+static int cull_view(void *self, void *canvas, XRect clip, int opacity) {
+    if (!g_pop_group) return 0;
+    if (self == g_pop_parent) {      /* each update starts here: the card hides only what is below it */
+        int n = ui_load() > 0 ? U.count_views(self) : 0;
+        g_cull_canvas = n > 0 && U.view_at(self, n - 1) == g_pop_group && opacity == 255 ? canvas : NULL;
+        g_cull_still = g_cull_canvas && g_still_root == self && n > 1 && U.view_at(self, n - 2) == g_still_view;
+        return 0;
+    }
+    if (!g_cull_canvas || canvas != g_cull_canvas || self == g_pop_group || self == g_pop_view || self == g_still_view) return 0;
+    if (g_cull_still && clip.x1 >= g_still_at.x1 && clip.y1 >= g_still_at.y1 && clip.x2 <= g_still_at.x2 && clip.y2 <= g_still_at.y2)
+        return 1;
+    return cull_hides(&g_cull, g_pop_at.x1, g_pop_at.y1, clip.x1, clip.y1, clip.x2, clip.y2);
+}
+
+typedef void (*draw_fn)(void *, void *, XRect, XPoint, int, int);
+#define CULLED(name) \
+    __attribute__((visibility("default"))) void name(void *self, void *canvas, XRect clip, XPoint at, int opacity, int blend) { \
+        static draw_fn real; \
+        if (!real) real = (draw_fn)tg_sym_next(#name, (const void *)name); \
+        if (real && !cull_view(self, canvas, clip, opacity)) real(self, canvas, clip, at, opacity, blend); \
+    }
+CULLED(CoreGroup_Draw)
+
+static void draw_part(draw_fn real, void *self, void *canvas, XRect clip, XPoint at, int blend, XRect part) {
+    if (part.x1 < clip.x1) part.x1 = clip.x1;
+    if (part.y1 < clip.y1) part.y1 = clip.y1;
+    if (part.x2 > clip.x2) part.x2 = clip.x2;
+    if (part.y2 > clip.y2) part.y2 = clip.y2;
+    if (part.x1 < part.x2 && part.y1 < part.y2) real(self, canvas, part, at, 255, blend);
+}
+
+/* The card and the still picture, which hides everything below it: copied where nothing shows through, the still
+ * picture only where the card does not cover it. */
+__attribute__((visibility("default"))) void ViewsImage_Draw(void *self, void *canvas, XRect clip, XPoint at, int opacity, int blend) {
+    static draw_fn real;
+    if (!real) real = (draw_fn)tg_sym_next("ViewsImage_Draw", (const void *)ViewsImage_Draw);
+    if (!real || cull_view(self, canvas, clip, opacity)) return;
+    int card = self == g_pop_view, still = self == g_still_view, y0 = 0, y1 = 0;
+    if ((!card && !still) || opacity != 255 || !g_cull_canvas || canvas != g_cull_canvas) {
+        real(self, canvas, clip, at, opacity, still ? 0 : blend);
+        return;
+    }
+    const XRect c = g_pop_at;
+    if (cull_band(&g_cull, &y0, &y1)) { y0 += c.y1; y1 += c.y1; }
+    else y0 = y1 = c.y2;
+    draw_part(real, self, canvas, clip, at, card ? blend : 0, (XRect){ clip.x1, clip.y1, clip.x2, y0 });
+    if (card) draw_part(real, self, canvas, clip, at, 0, (XRect){ clip.x1, y0, clip.x2, y1 });
+    else {
+        draw_part(real, self, canvas, clip, at, 0, (XRect){ clip.x1, y0, c.x1, y1 });
+        draw_part(real, self, canvas, clip, at, 0, (XRect){ c.x2, y0, clip.x2, y1 });
+    }
+    draw_part(real, self, canvas, clip, at, card ? blend : 0, (XRect){ clip.x1, y1, clip.x2, clip.y2 });
+}
+
+CULLED(ViewsFrame_Draw)
+CULLED(ViewsText_Draw)
+
 /* ---- screenshot ----------------------------------------------------------- */
 
 /* 1 if [p, p+len) lies inside one readable mapping of this process. */
@@ -1055,14 +1255,21 @@ static int g_logged_pick;
 /* The framebuffer the GUI pushed last: its descriptor (or the memory object at
  * +0x20, as in the decoder's descriptors) holds the mapped address. Falls back
  * to the first non-empty buffer, which may be one frame old. */
+static int last_buffer(const void *desc, void *fbs[], int n, int *at, const char **how) {
+    int idx = match_fb(desc, 0x330 / (int)sizeof(void *), fbs, n, at);
+    *how = "descriptor";
+    if (idx < 0 && desc && readable((const char *)desc + 0x20, sizeof(void *))) {
+        idx = match_fb(*(void *const *)((const char *)desc + 0x20), 32, fbs, n, at);
+        *how = "memory object";
+    }
+    return idx;
+}
+
 static int pick_buffer(void *fbs[], int n) {
     const void *desc = __atomic_load_n(&g_gui_last, __ATOMIC_RELAXED);
-    int at = -1, idx = match_fb(desc, 0x330 / (int)sizeof(void *), fbs, n, &at);
-    const char *how = "descriptor";
-    if (idx < 0 && desc && readable((const char *)desc + 0x20, sizeof(void *))) {
-        idx = match_fb(*(void *const *)((const char *)desc + 0x20), 32, fbs, n, &at);
-        how = "memory object";
-    }
+    int at = -1;
+    const char *how;
+    int idx = last_buffer(desc, fbs, n, &at, &how);
     if (idx >= 0) {
         if (!g_logged_pick++) TG_LOG(H, TG_INFO, "screencap: last pushed buffer found via the %s (+0x%x)", how, at);
         return idx;
@@ -1094,6 +1301,15 @@ static int find_framebuffers(void *fbs[MAX_FRAMEBUFFERS]) {
     }
     fclose(f);
     return n;
+}
+
+/* worker: the pixels the GUI shows, or NULL when that is not certain */
+static const uint32_t *last_screen(void) {
+    const void *desc = __atomic_load_n(&g_gui_last, __ATOMIC_RELAXED);
+    void *fbs[MAX_FRAMEBUFFERS];
+    const char *how;
+    int at, n = desc ? find_framebuffers(fbs) : 0, idx = n ? last_buffer(desc, fbs, n, &at, &how) : -1;
+    return idx >= 0 ? fbs[idx] : NULL;
 }
 
 /* Scale from the request file: 1, 2 or 4 (anything else: 1). */
@@ -1178,14 +1394,40 @@ static void screencap(int scale) {
     }
 }
 
-/* ---- worker thread: lease + requests, every 20 ms ------------------------- */
+/* The GUI layer's place now. Without the display's own word (N3's policy may refuse it) the one from power-on. */
+#define PLACE_POLL_MS 200
+static int gui_place(int plane) {
+    char text[4096];
+    size_t got = 0;
+    ssize_t r;
+    int fd = open("/proc/display/plane", O_RDONLY | O_CLOEXEC);
+    while (fd >= 0 && got < sizeof text - 1 && (r = read(fd, text + got, sizeof text - 1 - got)) > 0) got += (size_t)r;
+    if (fd >= 0) close(fd);
+    text[got] = 0;
+    return gui_order(text, plane);
+}
+
+/* ---- worker thread: lease + requests, every 20 ms or when woken ------------ */
+
+/* Until the next round: woken by the console key and a frame left over (g_wake), and by tg_ui's
+ * datagrams (a button sound, a new popup frame). Files and locks still wait for the 20 ms. */
+static void worker_wait(int sound_fd, int ms) {
+    struct pollfd p[2] = { { g_wake, POLLIN, 0 }, { sound_fd, POLLIN, 0 } };
+    if (poll(p, 2, ms) < 0 || ((p[0].revents | p[1].revents) & ~POLLIN)) {
+        struct timespec ts = { ms / 1000, (ms % 1000) * 1000000L };
+        nanosleep(&ts, NULL);
+        return;
+    }
+    uint64_t n;
+    if (p[0].revents) (void)!read(g_wake, &n, sizeof n);
+}
 
 static void *worker(void *arg) {
     (void)arg;
-    struct timespec ts = { 0, 20 * 1000 * 1000 };
+    int wait_ms = 20;
     blending_set_fn bset = NULL;
-    int busy_published = 0;
-    unsigned badge_ticks = 0;
+    int busy_published = 0, place = 0;      /* place: the GUI layer's, as last set */
+    long badge_at = mono_ms(), place_at = badge_at;
     char sound_path[256];
     snprintf(sound_path, sizeof sound_path, "%s/%s", TG_PATH_RUN, TG_FILE_UI_SOUND_SOCKET);
     int sound_fd = ui_sound_open(sound_path);
@@ -1195,7 +1437,7 @@ static void *worker(void *arg) {
     unlink(g_hidden);
     unlink(g_busy_path);
     for (;;) {
-        nanosleep(&ts, NULL);
+        worker_wait(sound_fd, wait_ms);
         if (sound_fd >= 0) {
             if (!sound_play) sound_play = (ui_sound_player)tg_sym("buzzer_play");
             if (!sound_play && !sound_warned) {
@@ -1214,10 +1456,10 @@ static void *worker(void *arg) {
         }
         popup_poll();
         overlay_poll();
-        int sample = ++badge_ticks * 20 >= TG_STATUS_BADGE_POLL_MS;
-        if (sample) badge_ticks = 0;
+        int sample = mono_ms() - badge_at >= TG_STATUS_BADGE_POLL_MS;
+        if (sample) badge_at = mono_ms();
         badge_sync(sample);
-        if (__atomic_exchange_n(&g_console_want, 0, __ATOMIC_RELAXED)) {
+        if (__atomic_exchange_n(&g_console_want, 0, __ATOMIC_ACQUIRE)) {
             /* a press on the goggles: core.menu starts it with TG_LAUNCHED_BY=menu, as a tap */
             static const char line[] = "core.settings --console-key\n";
             char prefix[300], path[TG_REQUEST_PATH];
@@ -1238,21 +1480,31 @@ static void *worker(void *arg) {
             else unlink(g_busy_path);
             busy_published = busy;
         }
-        if (held == g_hidden_now && (!held || alpha == g_alpha_now)) continue;
+        /* over an app's picture, look again: that app's layer (PC Display's) or dji_arhome's can come onto the
+         * GUI's place after it was set */
         int plane = g_gui_plane;
+        int moved = 0;
+        if (held && alpha && place && mono_ms() - place_at >= PLACE_POLL_MS) {
+            place_at = mono_ms();
+            moved = gui_place(plane) != place;
+        }
+        if (held == g_hidden_now && (!held || alpha == g_alpha_now) && !moved) continue;
         void *h = g_gui_handle;
         if (plane < 0 || !h) continue;          /* GUI has not pushed a frame yet */
         if (!bset) bset = (blending_set_fn)tg_sym("duss_hal_display_plane_blending_set");
-        if (!bset) { TG_LOG(H, TG_ERROR, "gui_hide: no blending_set"); ts.tv_sec = 1; continue; }
-        /* stock GUI blending: per-pixel alpha, gfx0 order 2, gfx1 order 1. A lease below 255 sets
+        if (!bset) { TG_LOG(H, TG_ERROR, "gui_hide: no blending_set"); wait_ms = 1000; continue; }
+        int want = gui_place(plane);
+        /* stock GUI blending: per-pixel alpha, its order from layers.h. A lease below 255 sets
          * a global alpha instead; at 255 the plane keeps per-pixel alpha, because with the global
          * alpha enabled the VOP draws the whole GUI plane at that alpha and ignores its
          * transparent pixels: at 255 it covered the app's video completely (seen 2026-12-08). */
         int glb = held && alpha < 255;
         gui_blend_t b = { 1, (unsigned char)glb, 0, 0, glb ? (unsigned)alpha : 255u, 0,
-                          (unsigned char)(plane == 6 ? 1 : 2), { 0, 0 }, 0, 0, 0 };
+                          (unsigned char)want, { 0, 0 }, 0, 0, 0 };
         int r = bset(h, (signed char)plane, &b);
-        if (r != 0) { TG_LOG(H, TG_WARN, "gui_hide: blending_set failed (%d)", r); continue; }
+        if (r != 0) { TG_LOG(H, TG_WARN, "gui_hide: blending_set failed (%d)", r); continue; }   /* tried again */
+        place = want;
+        if (moved) { TG_LOG(H, TG_INFO, "GUI plane at place %d: another layer has its own", place); continue; }
         __atomic_store_n(&g_alpha_now, held ? alpha : 0, __ATOMIC_RELAXED);
         __atomic_store_n(&g_hidden_now, held, __ATOMIC_RELAXED);
         __atomic_store_n(&g_bg_want, held && alpha > 0, __ATOMIC_RELAXED);
@@ -1353,6 +1605,8 @@ int tg_mod_init(const tg_host *host) {
     H->service_register(TG_SERVICE_DISPLAY, TG_DISPLAY_VERSION, &g_api);
     __atomic_store_n(&g_active, 1, __ATOMIC_RELEASE);   /* key filter: this is dji_glasses */
 
+    g_wake = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
+    if (g_wake < 0) TG_LOG(H, TG_WARN, "no eventfd: %s", strerror(errno));
     pthread_t t;
     pthread_attr_t a;
     pthread_attr_init(&a);

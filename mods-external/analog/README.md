@@ -15,10 +15,14 @@ transmitter, on the bench and in flight. What was validated and what was not is 
 ## Using it
 
 1. Middle button > **Status** > **Switch** > **ANALOG**. If a channel is remembered it tunes straight to it; on the first
-   entry it opens the channel matrix right away (no forced scan) so you can pick any channel or press **Search**.
+   entry the matrix opens on **R1 (5658 MHz)**. Press **OK** to tune or move to another channel.
+   From R1 with no saved channel, **Up → OK** opens search options without scanning.
+   To tune the saved channel from the matrix, press **Up** until you reach the top bar.
+   If the band pager (**Main 5** or **More 5**) is selected, press **Left**. Press **OK** on
+   **last** (saved channel in digital mode) or **live** (current channel in analog mode) to tune.
 2. Another channel, or a new search: **More > tinkerglass > Mods > Analog FPV > Band and channel** (the page's first row).
    The left rail switches between **Matrix** (default: 5x8 Band × Channel grid starting on your last channel, with a top
-   **last** quick-tune bar and a **Main 5 / More 5** band pager), **Detected** (hits from the last scan, strongest first),
+   **last** or **live** quick-tune bar and a **Main 5 / More 5** band pager), **Detected** (hits from the last scan, strongest first),
    and **Search** (optional one-shot band scan, or **Live Spectrum** for a continuous frequency-sorted sweep highlighting
    the cleanest channel). OK on any channel tunes it, remembers it and closes the page. The console's Home
    shows whether analog is on, the channel and the picture's state.
@@ -239,7 +243,14 @@ picture or a search as a child process; one that dies or hangs is started again,
 radio. After four failures, and on every way out, the radio is restarted with the stock firmware.
 
 **The stock UI.** The preload adds the ANALOG row (below), hides what belongs to O4, and passes the Record button to
-DJI's recorder.
+DJI's recorder. After boot the recorder can still be listening to the wireless feed. In analog that leaves the
+timer at `00:00` and creates no file. The worker switches the idle recorder to the display's write-back and
+checks the source before starting an analog recording. An early REC waits up to one second for confirmation.
+A second press or leaving analog cancels it. If the mod changed the source, it tries to restore wireless
+once analog ends and the recorder is idle. It leaves other sources alone and gives up with a warning after
+three failed attempts. DJI handles manual and automatic O4 recording throughout. A recording that starts
+before restoration may include the OSD. The saved OSD setting stays as it was. If the required symbols are
+missing, the mod logs a warning and leaves the source to DJI.
 
 **A question of DJI's, asked once.** While O4's background recorder is idle, DJI's UI keeps asking the media service for
 the last background clip, and the service decodes part of every stored clip each time. In analog that went on for the whole
@@ -306,8 +317,9 @@ ANALOG row stays after DJI's rows, with a copy of the first aircraft tile that i
 - **The 2.4 GHz link to DJI's remotes is off while analog is on**, on the Goggles 3 only ([view/gfsk.c](view/gfsk.c)). It is a module of its
   own that hops over its channels without a remote too. Its DJI service is stopped and the module put to sleep the way
   DJI leaves it with the goggles off: its radio off, its clock on. The goggles have no clock of their own and take the
-  time from this one at the next start. A module that does not answer is held in reset instead; its clock then stands
-  still, and goggles switched off in analog start with the time they had when analog started. Leaving analog starts the
+  time from this one at the next start. A module that does not answer is held in reset instead (answers still queued
+  for DJI's service are read before ours is sent, so only a fresh one counts); its clock then stands still, and
+  goggles switched off in analog start with the time they had when analog started. Leaving analog starts the
   service, which wakes the module and sets it up again. After a killed service the next one does; if the modded UI is
   gone as well, a power cycle does. Held in reset, the module was measured silent; asleep, not yet. In the first minute
   after the goggles' start it stays on, as DJI's updater asks it for its version then. During analog a remote has no

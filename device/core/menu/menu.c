@@ -318,8 +318,10 @@ static void take_requests(void) {
 
 static void *launch_worker(void *arg) {
     (void)arg;
+    int watch = tg_request_watch(g_launch);
+    if (watch < 0) TG_LOG(H, TG_WARN, "launch requests: no watch (%s), looking every 100 ms", strerror(errno));
     for (;;) {
-        usleep(100 * 1000);
+        tg_request_wait(watch, 100);
         take_requests();
     }
     return NULL;

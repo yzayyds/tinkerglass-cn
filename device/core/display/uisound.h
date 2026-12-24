@@ -47,6 +47,7 @@ static int ui_sound_poll(int fd, ui_sound_player play) {
             return -1;
         }
         if (n != 1) { invalid++; continue; }
+        if (b[0] == 'f') continue;   /* a popup frame, or its end: the datagram only wakes the worker */
         const char *wav = b[0] == 'm' ? "15-MoveFocus.wav" :
                           b[0] == 's' ? "2-ButtonAndSelectBox.wav" :
                           b[0] == 'b' ? "4-Back.wav" : NULL;

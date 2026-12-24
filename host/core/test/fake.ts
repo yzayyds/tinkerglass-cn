@@ -26,9 +26,16 @@ export class FakeGoggles implements Device {
     "ro.product.name": "e3t_zv902",
     "ro.dji.build.version": "10.00.67.17",
   };
-  constructor(readonly root: string) {}
+  /** Device probes must never see the host's process list. */
+  procs: string[] = [];
+  constructor(readonly root: string) {
+    mkdirSync(`${root}/bin`, { recursive: true });
+    writeFileSync(`${root}/bin/ps`, '#!/bin/sh\nprintf "%s\\n" "$TG_TEST_PS"\n', { mode: 0o755 });
+  }
 
-  protected shellEnv(): NodeJS.ProcessEnv { return fakeEnv(this.root); }
+  protected shellEnv(): NodeJS.ProcessEnv {
+    return { ...fakeEnv(this.root), PATH: `${this.root}/bin:${process.env.PATH}`, TG_TEST_PS: this.procs.join("\n") };
+  }
 
   /** /vendor/x, /data/x, /system/x → <root>/vendor/x … (not /proc, /sys, /dev). */
   map(cmd: string): string {
@@ -77,12 +84,9 @@ export class FakeFlatGoggles extends FakeGoggles {
   constructor(root: string) {
     super(root);
     mkdirSync(`${root}/data/dji`, { recursive: true });
-    mkdirSync(`${root}/bin`, { recursive: true });
     writeFileSync(`${root}/bin/getprop`, '#!/bin/sh\ncat "$TG_ROOT/props/$1"\n', { mode: 0o755 });
     writeFileSync(`${root}/stock_age`, "60000\n");
   }
-
-  protected override shellEnv() { return { ...super.shellEnv(), PATH: `${this.root}/bin:${process.env.PATH}` }; }
 
   override async sh(cmd: string): Promise<ShellResult> {
     const mount = /^mount(?: -o remount,(r[ow]) \/vendor)?$/.exec(cmd);

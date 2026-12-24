@@ -1,7 +1,7 @@
 <script lang="ts">
   // Remote: the goggles' UI as a screenshot, with the buttons laid over it like
   // on the hardware (5-way joystick + BACK, bottom right). Same calls as
-  // `tg snap` / `tg key` (host core), so what works here works for agents.
+  // `tg dev snap` / `tg dev key` (host core), so what works here works for agents.
   import { onDestroy } from "svelte";
   import { app } from "#web/app.svelte.ts";
   import { pressKeys, type KeyName } from "#core/input.ts";
@@ -136,7 +136,7 @@
       </div>
     </div>
   </div>
-  <p class="small muted">The goggles' menu layer as the UI draws it (the video plane is not captured). Click into the picture to use the keyboard: arrows, Enter = press, Backspace = back. Agents use the same calls: <code>tg key DOWN OK --snap=ui.png</code>.</p>
+  <p class="small muted">The goggles' menu layer as the UI draws it (the video plane is not captured). Click into the picture to use the keyboard: arrows, Enter = press, Backspace = back. Agents use the same calls: <code>tg dev key DOWN OK --snap=ui.png</code>.</p>
 </div>
 
 <style>

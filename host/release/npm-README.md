@@ -12,7 +12,7 @@ tg install                  # installs this version with its default mods
 tg web                      # the web app of this version on http://localhost:5199/app/
 ```
 
-Update with `npm i -g tinkerglass@latest`. `tg help` lists every command.
+Update with `npm i -g tinkerglass@latest`. `tg --help` lists the commands.
 
 Experimental software, early and not made or supported by DJI. Use it at your own risk.
 Source, documentation and issues: https://github.com/tinkerglass-org/tinkerglass

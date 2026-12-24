@@ -8,7 +8,7 @@ Runs on the Goggles 3 (firmware 01.00.1600) and the Goggles N3 (01.00.0900).
 
 | Settings (two aircraft on) | Select Aircraft on the goggles |
 |---|---|
-| ![The Aircraft List settings in the tinkerglass console](screenshots/settings.png) | ![DJI's Select Aircraft list showing only DJI O3 Air Unit and DJI O4 Air Unit Pro](screenshots/select-aircraft.png) |
+| ![The Aircraft List settings in the tinkerglass console](docs/screenshots/settings.png) | ![DJI's Select Aircraft list showing only DJI O3 Air Unit and DJI O4 Air Unit Pro](docs/screenshots/aircraft-list.png) |
 
 Only the list changes. The goggles still pair with every aircraft and still accept a switch
 from the remote controller, and the row the list marks as selected stays even when its switch is

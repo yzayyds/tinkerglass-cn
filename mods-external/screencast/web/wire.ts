@@ -1,10 +1,10 @@
 // Screen Cast's wire format (../bridge/bridge.h) for the web panel and `tg screencast`: records of
 // a 4-byte big-endian length and a payload that starts with a 4-byte tag.
-import { device } from "#core/contract.ts";
+import { panelLimits } from "#tg/panel";
 
 export const VERSION = 5;
 export const PIXFMT = { H264: 1, NV12: 2 } as const;
-export const MAX_RECORD = device.limits.screencast_record_max;
+export const MAX_RECORD = panelLimits.screencastRecordBytes;
 const HELO_BODY = 20;
 const INFO_BODY = 24;
 const STAT_BODY = 52;

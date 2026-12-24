@@ -2,6 +2,7 @@
   import { onMount, tick, untrack } from "svelte";
   import { resolve } from "$app/paths";
   import { app } from "#web/app.svelte.ts";
+  import { PREVIEW_PR } from "#web/site.ts";
   import { device, targetPlatform } from "#core/contract.ts";
   import { requiredIds, supportsPlatform, type Manifest, type ModMaturity } from "#core/mod/manifest.ts";
   import type { InstalledMod } from "#core/mod/installed.ts";
@@ -37,6 +38,7 @@
   import ChineseGuide from "./ChineseGuide.svelte";
   import { chineseLabels, pluginGuide, type ChineseState, type UserFit } from "#web/plugin-guide.ts";
   import { localizedDeploy } from "#web/test-bundle.ts";
+  import { localizedArchive } from "#web/localized-versions.ts";
 
   type LocalMod = { id: string; directory: string; manifest?: Manifest };
   let {
@@ -109,6 +111,7 @@
       firmwareVersion,
       browseAllWhenDisconnected,
       sdk,
+      app.devMode || PREVIEW_PR !== undefined,
     ),
   );
   // The connected app's choices are already limited to its own model. When
@@ -120,11 +123,46 @@
   $effect(() => {
     if (firmwareVersion && (platform === "zv902" || platform === "zv300")) deviceFilter = platform;
   });
-  const deviceChoices = $derived(
-    activeDevice === "all"
+  const deviceChoices = $derived.by(() => {
+    const available = activeDevice === "all"
       ? choices
-      : choices.filter((mod) => supportsPlatform(mod.manifest, activeDevice)),
-  );
+      : choices.filter((mod) => supportsPlatform(mod.manifest, activeDevice));
+    if (!localizedDeploy) return available;
+    // Most archived versions are still official choices and keep their
+    // original identity. A few were withdrawn upstream after we translated
+    // them; add those back from our verified archive so "kept" also means
+    // selectable, still only when compatible with the current device/SDK.
+    const anchor = new Map<string, CatalogMod>();
+    const seen = new Map<string, Set<string>>();
+    for (const mod of available) {
+      if (!anchor.has(mod.id)) anchor.set(mod.id, mod);
+      (seen.get(mod.id) ?? seen.set(mod.id, new Set()).get(mod.id)!).add(mod.version);
+    }
+    const archivedOnly: CatalogMod[] = [];
+    for (const [id, versions] of Object.entries(localizedArchive.releases)) {
+      const base = anchor.get(id);
+      if (!base) continue;
+      for (const [version, entry] of Object.entries(versions)) {
+        if (seen.get(id)?.has(version)) continue;
+        if (!compatibleManifest(entry.manifest, platform, firmwareVersion, browseAllWhenDisconnected, sdk)) continue;
+        if (activeDevice !== "all" && !supportsPlatform(entry.manifest, activeDevice)) continue;
+        archivedOnly.push({
+          ...base,
+          tag: `v${version}`,
+          sha256: entry.sha256,
+          version,
+          name: entry.manifest.name,
+          summary: entry.manifest.summary ?? "",
+          manifest: entry.manifest,
+          downloads: 0,
+          stars: null,
+          attestations: 0,
+          yanked: undefined,
+        });
+      }
+    }
+    return [...available, ...archivedOnly];
+  });
   const choicesByMod = $derived.by(() => {
     const map = new Map<string, CatalogMod[]>();
     for (const choice of deviceChoices) {
@@ -213,17 +251,10 @@
       ...installedVariants,
       ...selectedVariants,
     });
-    if (!localizedDeploy) return listed;
-    // Do not offer an older official release beside the newer localized build
-    // of the same plugin (for example OverLap 0.4.0 beside localized 0.4.1).
-    return listed.filter((mod) => {
-      const local = localMods.find((item) => item.id === mod.id);
-      if (!local?.manifest) return true;
-      if (local.manifest.version === mod.version) return true;
-      const guide = pluginGuide(mod.id, local.manifest.version);
-      const installedLocal = installed.some((item) => item.id === mod.id && item.local);
-      return guide?.chinese !== "verified" || !installedLocal;
-    });
+    // Archived Chinese versions are ordinary choices in the version menu.
+    // Keep them even after the latest localized build is installed, so a
+    // user can deliberately return to an older Chinese version.
+    return listed;
   });
   const releaseItems = $derived(
     releases.map(
@@ -642,7 +673,7 @@
     bind:selected={status}
     options={[
       { value: "stable", label: "Stable" },
-      { value: "alpha", label: "Alpha" },
+      ...(app.devMode || PREVIEW_PR !== undefined ? [{ value: "alpha" as const, label: "Alpha" }] : []),
       { value: "beta", label: "Beta" },
       { value: "eol", label: "End of life" },
     ]}

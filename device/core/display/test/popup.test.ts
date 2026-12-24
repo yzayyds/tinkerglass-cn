@@ -40,6 +40,13 @@ test("a frame without changes is not published", () => {
   assert.deepEqual(run(["write", "write", "fill 0 0 1 1 ffabcdef", "write"]), ["published 2 0 0 10 5", "unchanged 2", "unchanged 2"]);
 });
 
+test("a writer that names what can differ: only that is compared, but the first frame is still whole", () => {
+  const r = run(["area 3 1 4 2", "read", "fill 5 2 6 3 ff112233", "fill 9 4 10 5 ff445566", "area 2 0 5 2", "read", "same",
+    "area -3 -3 99 99", "read", "same"]);
+  assert.deepEqual(r, ["published 2 0 0 10 5", "read 2 0 0 10 5 ok", "published 4 3 1 4 2", "read 4 3 1 4 2 ok", "same",
+    "published 6 7 3 8 4", "read 6 7 3 8 4 ok", "same"], "an area past the card's edge is cut to it");
+});
+
 test("a reader that missed a frame copies the whole card", () => {
   const r = run(["write", "read", "fill 3 1 4 2 ff010203", "write", "fill 10 5 12 6 ff040506", "write", "read", "same"]);
   assert.deepEqual(r.slice(4), ["read 6 0 0 10 5 ok", "same"]);

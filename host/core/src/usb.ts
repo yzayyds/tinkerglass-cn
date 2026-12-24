@@ -16,12 +16,23 @@ export interface EnableResult {
   cmdId?: number;
 }
 
+/** A device whose handshake id names no known platform, and the platform whose command it would get. */
+export interface UnknownDevice {
+  raw: string | undefined;
+  assumedPlatform: string;
+}
+
 export interface EnableOpts {
   log: (s: string) => void;
   /** Pick the device (default: requestDevice with DJI's vendor id). */
   pick?: () => Promise<USBDevice>;
+  /** Called before anything is sent to goggles that still need ADB enabled; return false to stop. */
+  confirmEnable?: () => Promise<boolean>;
   /** Called after the handshake; return false to stop before enabling. */
   confirmFirmware: (fw: FirmwareInfo) => Promise<boolean>;
+  /** Asked before confirmFirmware when the handshake id names no known platform; without it such a
+   *  device is refused. `device` is the one asked about, so an unplug can answer for it. */
+  confirmUnknownDevice?: (id: UnknownDevice, device: USBDevice) => Promise<boolean>;
   allowScan?: boolean;
   /** how long the N3 gets to leave USB after its command gave no reply (tests) */
   switchMs?: number;
@@ -33,6 +44,33 @@ export class UsbClaimError extends Error {
     super(`could not claim the goggles' DUML USB interface${reason ? ` (${reason})` : ""} — on Windows Interface 4 needs WinUSB (Zadig), on Linux check the udev rule for 2ca3, or close other programs using the goggles (DJI Assistant 2 on a PC, DJI Fly on an Android phone)`);
     this.name = "UsbClaimError";
     this.reason = reason;
+  }
+}
+
+/** The browser's device list was closed without a choice: cancelled, or the goggles were not in it. */
+export class NoDeviceChosenError extends Error {
+  constructor() {
+    super("no device chosen");
+    this.name = "NoDeviceChosenError";
+  }
+}
+
+async function requestDevice(usb: USB): Promise<USBDevice> {
+  try { return await usb.requestDevice({ filters: [{ vendorId: contract.usb.vid }] }); } catch (e) {
+    // only here: other WebUSB calls also reject with NotFoundError, e.g. when the device is unplugged
+    if ((e as Error | undefined)?.name === "NotFoundError") throw new NoDeviceChosenError();
+    throw e;
+  }
+}
+
+const reportedId = (raw: string | undefined) => raw ? `id ${JSON.stringify(raw)}` : "no id";
+
+export class UnknownDeviceError extends Error {
+  readonly id: UnknownDevice;
+  constructor(id: UnknownDevice) {
+    super(`stopped before enabling ADB: the device is not recognized as supported goggles (it reports ${reportedId(id.raw)})`);
+    this.name = "UnknownDeviceError";
+    this.id = id;
   }
 }
 
@@ -172,7 +210,7 @@ async function enableOverBlackbox(usb: USB, d: USBDevice, pipe: Pipe, cfg: Black
 
 export async function enableAdb(usb: USB, opts: EnableOpts): Promise<EnableResult> {
   const { log } = opts;
-  const d = opts.pick ? await opts.pick() : await usb.requestDevice({ filters: [{ vendorId: contract.usb.vid }] });
+  const d = opts.pick ? await opts.pick() : await requestDevice(usb);
   log(`opening ${d.productName || "goggles"}…`);
   await d.open();
   if (d.configuration === null) await d.selectConfiguration(1);
@@ -180,6 +218,11 @@ export async function enableAdb(usb: USB, opts: EnableOpts): Promise<EnableResul
     try { await d.close(); } catch { /* ignore */ }
     log("ADB is already enabled");
     return { alreadyEnabled: true, firmware: firmwareInfo(null), deviceName: d.productName };
+  }
+
+  if (opts.confirmEnable && !(await opts.confirmEnable())) {
+    try { await d.close(); } catch { /* ignore */ }
+    throw new Error("stopped before enabling ADB");
   }
 
   const probe = enablePlan(0, []);
@@ -204,9 +247,19 @@ export async function enableAdb(usb: USB, opts: EnableOpts): Promise<EnableResul
   if (!live) {
     try { await d.close(); } catch { /* ignore */ }
     if (claimed === 0) throw new UsbClaimError(claimErr);
-    throw new Error("the goggles did not answer on any DUML interface — check the cable and that they are switched on");
+    throw new Error("the chosen device did not answer as goggles do (no DUML handshake) — check that you chose the goggles and not another DJI device, the cable, and that they are switched on");
   }
-  const platform = detectPlatform(hsDevice) ?? targetPlatform();
+  const detected = detectPlatform(hsDevice);
+  const platform = detected ?? targetPlatform();
+  if (detected === null) {
+    // the picker filters by DJI's USB vendor id only, so this can be another DJI product
+    const id: UnknownDevice = { raw: hsDevice, assumedPlatform: platform };
+    log(`unrecognized device (${reportedId(hsDevice)}); assuming ${platform} if you go on`);
+    let go = false;
+    try { go = !!(await opts.confirmUnknownDevice?.(id, d)); }
+    finally { if (!go) { try { await d.close(); } catch { /* ignore */ } } }
+    if (!go) throw new UnknownDeviceError(id);
+  }
   const fw = firmwareInfo(fwVersion ?? null, platform);
   log(`firmware ${fw.version ?? "unknown"} on ${fw.platform} (${fw.status})`);
   if (!(await opts.confirmFirmware(fw))) {
@@ -269,7 +322,7 @@ export async function blackboxLinkOn(d: USBDevice, log: (s: string) => void = ()
 /** Open the goggles' USB device (WebUSB: navigator.usb or the Node `usb` package), configure it,
  *  claim a DUML interface and return a blackbox-service link; close() releases and closes. */
 export async function openBlackboxLink(usb: USB, opts: { pick?: () => Promise<USBDevice>; log?: (s: string) => void } = {}): Promise<DumlLinkHandle> {
-  const d = opts.pick ? await opts.pick() : await usb.requestDevice({ filters: [{ vendorId: contract.usb.vid }] });
+  const d = opts.pick ? await opts.pick() : await requestDevice(usb);
   await d.open();
   if (d.configuration === null) await d.selectConfiguration(1);
   try {

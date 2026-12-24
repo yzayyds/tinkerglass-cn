@@ -1,6 +1,7 @@
 // Flat /vendor plan (enforcing N3 backend) tests.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { backendOf } from "../src/backend.ts";
 import { readBundle, sha256Hex, writeBundle, type BundleMeta, type FileEntry } from "../src/bundle.ts";
 import { device, firmwareInfo } from "../src/contract.ts";
 import { makeFlatPlan, parseFlatIndex } from "../src/flat.ts";
@@ -69,6 +70,31 @@ test("flat plan maps preload libraries to /vendor and the rest to /data", async 
   // the ADB shell may not execute /vendor/tg_tgd
   assert.equal(flat.data.find((f) => f.dest === "/data/tinkerglass/current/bin/tgd")?.mode, "0755");
   assert.equal(flat.files.length, plan.files.length + 2); // + that copy and flat.index
+});
+
+test("permanent size estimates follow the selected backend and include each index once", async () => {
+  const bundle = await fixture();
+  for (const [platform, version] of [["zv902", "01.00.1600"], ["zv300", "01.00.0900"]]) {
+    const fw = firmwareInfo(version, platform);
+    const sizes = [];
+    for (const mods of [[], ["analog"]]) {
+      const plan = await makePlan(bundle, { mods, bootStart: false }, version, platform);
+      const bytes = await backendOf(fw).installBytes(plan, fw);
+      if (platform === "zv300") {
+        const flat = await makeFlatPlan(plan, fw);
+        for (const key of ["vendor", "data"] as const) {
+          const files = flat.files.filter((file) => file.dest.startsWith("/" + key + "/"));
+          assert.ok(files.length > 0);
+          assert.equal(bytes[key], files.reduce((total, file) => total + file.data.length, 0));
+        }
+      } else {
+        assert.equal(bytes.vendor, plan.files.reduce((total, f) => total + f.data.length, enc(plan.index).length));
+        assert.equal(bytes.data, 0);
+      }
+      sizes.push(bytes.vendor + bytes.data);
+    }
+    assert.ok(sizes[1] > sizes[0]);
+  }
 });
 
 test("flat plan refuses a versioned-only firmware", async () => {

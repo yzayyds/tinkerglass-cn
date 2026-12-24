@@ -1105,6 +1105,111 @@ static void test_v120_melt_themes_sparks_flight_and_persistent_patch(void) {
            st_m0.total_drift_q, st_m1.total_drift_q, confetti_colored);
 }
 
+static int count_diff_in_rect(const uint32_t *a, const uint32_t *b, int w,
+                              int x0, int y0, int x1, int y1) {
+    int diff = 0;
+    for (int y = y0; y < y1; y++) {
+        for (int x = x0; x < x1; x++) {
+            size_t idx = (size_t)y * (size_t)w + (size_t)x;
+            if (a[idx] != b[idx]) diff++;
+        }
+    }
+    return diff;
+}
+
+static void test_exclusion_zones_zero_overlap_and_restore(void) {
+    const int W = 1920, H = 1080;
+    size_t n = (size_t)W * (size_t)H;
+    uint32_t *orig = (uint32_t *)malloc(n * sizeof(uint32_t));
+    uint32_t *fb = (uint32_t *)malloc(n * sizeof(uint32_t));
+    snow_patch_state *ps = (snow_patch_state *)calloc(1, sizeof *ps);
+    assert(orig && fb && ps);
+    for (size_t i = 0; i < n; i++) {
+        orig[i] = 0xFF102030u ^ (uint32_t)((i * 2654435761u) & 0x001F1F1Fu);
+    }
+    memcpy(fb, orig, n * sizeof(uint32_t));
+
+    static const snow_excl_rect excl[3] = {
+        { 530, 8, 1390, 42 },     /* Health Bar */
+        { 60, 44, 1860, 72 },     /* Shifted Lookup glow */
+        { 936, 420, 984, 660 }    /* Lookup center reticle */
+    };
+
+    snow_cfg cfg = {
+        .enabled = 1, .density = SNOW_DENSITY_BLIZZARD, .wind = SNOW_WIND_BREEZE,
+        .accumulation = SNOW_ACCUM_HIGH, .theme = SNOW_THEME_SNOW
+    };
+    snow_sim sim;
+    snow_sim_init(&sim, &cfg, 0xCAFEBABEu);
+    snow_patch_init(ps);
+
+    /* Place a shelf directly inside the Health Bar band + another outside. */
+    snow_shelf_rect sh[2] = {
+        { .x0 = 280, .x1 = 680, .y = 18, .kind = SNOW_SHELF_WINDOW }, /* py=36 inside [8,42) */
+        { .x0 = 200, .x1 = 760, .y = 160, .kind = SNOW_SHELF_WINDOW } /* py=320 outside */
+    };
+    snow_sim_set_shelves(&sim, sh, 2);
+    for (int i = 0; i < 60; i++) {
+        sim.shelves[0].h[320 + i] = 16; /* thick drift inside Health Bar */
+        sim.shelves[1].h[320 + i] = 16; /* thick drift outside */
+    }
+    sim.shelves[0].max_h_q = 16;
+    sim.shelves[1].max_h_q = 16;
+    sim.drift_epoch++;
+
+    /* Force particles & sparks directly into all 3 exclusion zones across all 4 themes. */
+    for (int th = 0; th < 4; th++) {
+        cfg.theme = (uint8_t)th;
+        snow_sim_set_config(&sim, &cfg);
+        snow_patch_set_exclusions(ps, excl, 3);
+        sim.flakes[0].kind = SNOW_FLAKE_AMBIENT;
+        sim.flakes[0].layer = 2;
+        sim.flakes[0].sprite = 1;
+        sim.flakes[0].x = (960 / SNOW_GRID_SCALE) << SNOW_FP_SHIFT;
+        sim.flakes[0].y = (24 / SNOW_GRID_SCALE) << SNOW_FP_SHIFT;
+        sim.flakes[1].kind = SNOW_FLAKE_AMBIENT;
+        sim.flakes[1].layer = 2;
+        sim.flakes[1].sprite = 2;
+        sim.flakes[1].x = (960 / SNOW_GRID_SCALE) << SNOW_FP_SHIFT;
+        sim.flakes[1].y = (58 / SNOW_GRID_SCALE) << SNOW_FP_SHIFT;
+        sim.flakes[2].kind = SNOW_FLAKE_SPARK;
+        sim.flakes[2].layer = 2;
+        sim.flakes[2].sprite = 3;
+        sim.flakes[2].x = (960 / SNOW_GRID_SCALE) << SNOW_FP_SHIFT;
+        sim.flakes[2].y = (540 / SNOW_GRID_SCALE) << SNOW_FP_SHIFT;
+
+        assert(snow_patch_stamp(ps, &sim, fb, W, H, W) > 0u);
+        assert(count_diff_in_rect(fb, orig, W, excl[0].x0, excl[0].y0, excl[0].x1, excl[0].y1) == 0);
+        assert(count_diff_in_rect(fb, orig, W, excl[1].x0, excl[1].y0, excl[1].x1, excl[1].y1) == 0);
+        assert(count_diff_in_rect(fb, orig, W, excl[2].x0, excl[2].y0, excl[2].x1, excl[2].y1) == 0);
+        if (th == SNOW_THEME_SNOW) {
+            /* Confirm outside drift DID render on Snow theme. */
+            assert(count_diff_in_rect(fb, orig, W, 620, 300, 780, 325) > 0);
+        }
+    }
+
+    /* Clear exclusions -> drifts appear inside [530,1390)x[8,42); re-apply -> evicted cleanly! */
+    cfg.theme = SNOW_THEME_SNOW;
+    snow_sim_set_config(&sim, &cfg);
+    snow_patch_set_exclusions(ps, NULL, 0);
+    assert(snow_patch_stamp(ps, &sim, fb, W, H, W) > 0u);
+    assert(count_diff_in_rect(fb, orig, W, excl[0].x0, excl[0].y0, excl[0].x1, excl[0].y1) > 0);
+
+    snow_patch_set_exclusions(ps, excl, 3);
+    assert(snow_patch_stamp(ps, &sim, fb, W, H, W) > 0u);
+    assert(count_diff_in_rect(fb, orig, W, excl[0].x0, excl[0].y0, excl[0].x1, excl[0].y1) == 0);
+    assert(count_diff_in_rect(fb, orig, W, excl[1].x0, excl[1].y0, excl[1].x1, excl[1].y1) == 0);
+    assert(count_diff_in_rect(fb, orig, W, excl[2].x0, excl[2].y0, excl[2].x1, excl[2].y1) == 0);
+
+    snow_patch_restore(ps);
+    assert(memcmp(fb, orig, n * sizeof(uint32_t)) == 0);
+
+    free(ps);
+    free(fb);
+    free(orig);
+    puts("PASS exclusion_zones_zero_overlap_and_restore");
+}
+
 int main(void) {
     test_falling_and_parallax();
     test_accumulation_smoothness_and_caps();
@@ -1116,5 +1221,6 @@ int main(void) {
     test_imu_head_tracking_and_shake_cooldown();
     test_menu_scroll_shift_and_rapid_shake();
     test_v120_melt_themes_sparks_flight_and_persistent_patch();
+    test_exclusion_zones_zero_overlap_and_restore();
     return 0;
 }

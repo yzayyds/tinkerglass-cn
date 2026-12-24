@@ -86,7 +86,7 @@
     const g = app.g;
     if (!g) { info = null; return; }
     let live = true;
-    g.systemInfo().then((i) => { if (live) info = i; }, () => {});
+    g.systemInfo(app.backend.ownPaths).then((i) => { if (live) info = i; }, () => {});
     return () => { live = false; };
   });
   const sd = $derived(info ? sdCard(info.disks) : null);

@@ -16,9 +16,13 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef __linux__
+#include <sys/inotify.h>
+#endif
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -85,6 +89,32 @@ static inline int tg_request_list(const char *prefix, char paths[][TG_REQUEST_PA
     closedir(d);
     qsort(paths, (size_t)n, TG_REQUEST_PATH, tg_request_cmp);
     return n;
+}
+
+/* A descriptor that tells when a request is published under prefix (tg_request_wait), or -1. */
+static inline int tg_request_watch(const char *prefix) {
+#ifdef __linux__
+    char dir[TG_REQUEST_PATH];
+    const char *base = strrchr(prefix, '/');
+    if (!base || snprintf(dir, sizeof dir, "%.*s", (int)(base - prefix), prefix) >= (int)sizeof dir) return -1;
+    int fd = inotify_init1(IN_CLOEXEC | IN_NONBLOCK);
+    if (fd >= 0 && inotify_add_watch(fd, dir, IN_MOVED_TO | IN_ONLYDIR) < 0) { close(fd); fd = -1; }
+    return fd;
+#else
+    (void)prefix;
+    return -1;
+#endif
+}
+
+/* Until something is published, at most ms. The caller lists the requests either way: without a
+ * watch (refused, or its directory replaced) this is a plain poll every ms. */
+static inline void tg_request_wait(int watch, int ms) {
+    struct pollfd p = { watch, POLLIN, 0 };
+    int r = watch < 0 ? 0 : poll(&p, 1, ms);
+    if (r < 0 && errno == EINTR) return;   /* a sleep on top would exceed ms */
+    if (watch < 0 || r < 0 || (p.revents & ~POLLIN)) { usleep((useconds_t)ms * 1000); return; }
+    char events[1024];
+    if (p.revents) while (read(watch, events, sizeof events) > 0) {}
 }
 
 /* Claim and read one request: its length, or -1 when it is gone (taken or withdrawn) or unreadable. */

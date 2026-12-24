@@ -6,6 +6,7 @@ import { readBundle, sha256Hex, writeBundle, type BundleMeta, type FileEntry } f
 import { device, firmwareInfo } from "../src/contract.ts";
 import type { Device, ShellResult } from "../src/device.ts";
 import { backendOf } from "../src/backend.ts";
+import { OtherModInstalledError } from "../src/other-mods.ts";
 import { parseFlatIndex } from "../src/flat.ts";
 import { BootMode, ModKind, SessionMode, type TgdStatus as LinkStatus } from "../src/gen/tinkerglass-control.ts";
 import type { LinkGoggles } from "../src/goggles.ts";
@@ -98,6 +99,13 @@ function fakeDevice(opts: { starts?: (version: string) => boolean } = {}) {
       if ((m = /^sync && mv -f '([^']+)' '([^']+)' && sync$/.exec(cmd))) { change(() => { files.set(m![2], files.get(m![1])!); files.delete(m![1]); }); return ok(); }
       if ((m = /^chmod (\d+) '([^']+)'$/.exec(cmd))) { files.get(m[2])!.mode = m[1].padStart(4, "0"); return ok(); }
       if ((m = /^umask 022; echo "\$\(getprop .*\)" > '([^']+)'$/.exec(cmd))) { change(() => put(m![1], "build-1\n")); return ok(); }
+      if (cmd.includes("@@VENDOR_ROOT")) {
+        return ok([
+          "@@VENDOR_ROOT", "@@VENDOR_LIB64", "@@VENDOR_LIB", "@@VENDOR_ETC_INIT",
+          "@@VENDOR_DEFAULT_PROP", "@@PROP_BOOT_JSON", "@@PROP_INIT_RC",
+          "@@KNOWN_PATHS", "@@GPS_STATUS", "@@CACHE_CMD", "@@PROCS", "@@END",
+        ].join("\n"));
+      }
       return ok();
     },
     async push(path, data) { change(() => put(path, data)); },
@@ -352,4 +360,44 @@ test("an update refuses a previous vendor mode it cannot restore before stopping
   assert.equal(g.changes(), changes);
   assert.deepEqual(g.programs(), before);
   assert.equal(g.state.running, true);
+});
+
+test("an install is refused before opening dji_services when another mod or shim is present", async () => {
+  const g = goggles();
+  const origSh = g.dev.sh.bind(g.dev);
+  g.dev.sh = async (cmd: string) => {
+    if (cmd.includes("@@VENDOR_ROOT")) {
+      return {
+        out: [
+          "@@VENDOR_ROOT",
+          "build.prop",
+          "custom.so",
+          "@@VENDOR_LIB64",
+          "gps.default.so",
+          "@@VENDOR_LIB",
+          "@@VENDOR_ETC_INIT",
+          "@@VENDOR_DEFAULT_PROP",
+          "@@PROP_BOOT_JSON",
+          "@@PROP_INIT_RC",
+          "@@KNOWN_PATHS",
+          "/data/helmi/current",
+          "@@GPS_STATUS",
+          "@@CACHE_CMD",
+          "@@PROCS",
+          "@@END",
+        ].join("\n"),
+        code: 0,
+      };
+    }
+    return origSh(cmd);
+  };
+  await assert.rejects(
+    () => install(g, "0.1.0", []),
+    (e: unknown) =>
+      e instanceof OtherModInstalledError &&
+      e.findings.some((x) => x.mod === "helmi-mod" && x.path === "/data/helmi/current") &&
+      e.findings.some((x) => x.path === "/vendor/custom.so" && x.kind === "shim"),
+  );
+  assert.equal(g.channel.opened, 0, "service channel must not be opened");
+  assert.equal(g.changes(), 0, "no files changed");
 });

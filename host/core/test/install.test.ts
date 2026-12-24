@@ -13,6 +13,7 @@ import { connectAdb } from "../src/adblink.ts";
 import { LinkGoggles } from "../src/goggles.ts";
 import { Code, Role, Topic, type LinkEvent } from "../src/link.ts";
 import { install, reloadSession, setBootMode, startSession, uninstall, type InstallOpts, type Step } from "../src/install.ts";
+import { OtherModInstalledError } from "../src/other-mods.ts";
 import { isRunning, sessionView, watchTiming } from "../src/session.ts";
 import { validateManifest } from "../src/mod/manifest.ts";
 import { makePlan } from "../src/plan.ts";
@@ -763,6 +764,20 @@ test("a downgrade: this version installs over a newer one whose state files have
   assert.deepEqual([receipt.length, receipt[0], receipt[2]], [4, "vendor", res.plan.dir]);
   const session = readFileSync(join(f.root, "data/tinkerglass/run/session"), "utf8").trim();
   assert.match(session, /^mode=\w+ tgd=\d+ ui=\d+ started=\d+ healthy=1 dir=\S+ version=test$/);
+});
+
+test("install refuses when another mod or leftover shim is present", async () => {
+  const f = await goggles();
+  mkdirSync(join(f.root, "vendor/natartos"), { recursive: true });
+  writeFileSync(join(f.root, "vendor/default.prop"), "ro.boot.json=/vendor/lib64/thirdparty-gui.json\n");
+  await assert.rejects(
+    async () => install(f.g, await bundle("0.1.0"), { mods: [], bootStart: false }, f.opts()),
+    (e: unknown) =>
+      e instanceof OtherModInstalledError &&
+      e.findings.some((x) => x.mod === "natartos" && x.path === "/vendor/natartos") &&
+      e.findings.some((x) => x.mod === "wtfosG3 / ThirdParty" && x.path === "/vendor/default.prop"),
+  );
+  assert.ok(!existsSync(join(f.root, "vendor/tinkerglass")), "nothing installed on /vendor");
 });
 
 linuxC.describe("install", { concurrency: 8 }, () => {

@@ -2,7 +2,7 @@
   "schema": 2,
   "id": "core.menu",
   "name": "Menu",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "summary": "Adds mod entries to the goggles' More menu and starts their apps.",
   "license": "AGPL-3.0-or-later",
   "build": { "preload": { "src": ["menu.c", "../../runtime/common/tgc.c"] } }

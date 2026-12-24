@@ -37,3 +37,10 @@ test("ease-out: past seven eighths of the way at half time", () => {
   const x = xs(1000, 0, 200);
   assert.ok(x[1 + 100] <= 125, `at half time: ${x[101]}`);
 });
+
+test("a slow UI makes the slide longer, not its steps bigger", () => {
+  const rounds = (ms: number) => execFileSync(BIN, ["1920", "340", "220", String(ms)]).toString().trim().split("\n").map(Number);
+  assert.equal(rounds(16).length, 14, "at full speed: 220 ms");
+  assert.deepEqual(rounds(120), rounds(34), "a 120 ms round moves the card as a 34 ms one does");
+  assert.equal(rounds(120).at(-1), 340);
+});

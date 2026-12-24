@@ -146,12 +146,14 @@ test("CLI: both host spellings record the frame; EOF without DONE fails after th
     const host = `127.0.0.1:${(server.address() as AddressInfo).port}`;
     assert.match((await run(`--host=${host}`)).stdout, /"ok":true/);
     assert.deepEqual(readFileSync(file), Buffer.from(keyUnit));
+    rmSync(file);
+    assert.match((await run("--host", host)).stdout, /"ok":true/);
+    assert.deepEqual(readFileSync(file), Buffer.from(keyUnit));
     complete = false;
     rmSync(file);
     await assert.rejects(run(`--host=${host}`), { code: 1, stdout: /"ok":false.*network:/ });
     assert.deepEqual(readFileSync(file), Buffer.from(keyUnit));
-    await assert.rejects(run("--host"), { code: 1, stdout: /--host needs HOST/ });
-    await assert.rejects(run("--host", host), { code: 1, stdout: /--host needs HOST/ });
+    await assert.rejects(run("--host"), { code: 1, stdout: /--host.*argument missing/ });
   } finally { server.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 

@@ -1,6 +1,11 @@
 name: Build mod
 on:
   workflow_call:
+    inputs:
+      assets-artifact:
+        description: name of an artifact of this run with files generated for the mod's assets/ (docs/mods.md, "Generated assets")
+        type: string
+        default: ""
 permissions:
   contents: read
 jobs:
@@ -51,14 +56,20 @@ jobs:
         if: steps.mod.outputs.panel == 'true'
         working-directory: platform
         run: pnpm tg dev panel --dir=../mod
+      - name: Download generated assets
+        if: inputs.assets-artifact != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: ${{ inputs.assets-artifact }}
+          path: generated
       - name: Build mod
         working-directory: platform
         env:
           MOD_ID: ${{ steps.mod.outputs.id }}
           HAS_PANEL: ${{ steps.mod.outputs.panel }}
+          HAS_ASSETS: ${{ inputs.assets-artifact != '' }}
         run: |
-          if [ "$HAS_PANEL" = true ]; then
-            pnpm tg dev pack --dir=../mod --panel="out/panels/$MOD_ID"
-          else
-            pnpm tg dev pack --dir=../mod
-          fi
+          args=(--dir=../mod)
+          if [ "$HAS_PANEL" = true ]; then args+=(--panel="out/panels/$MOD_ID"); fi
+          if [ "$HAS_ASSETS" = true ]; then args+=(--assets=../generated); fi
+          pnpm tg dev pack "${args[@]}"

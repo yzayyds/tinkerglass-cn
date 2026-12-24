@@ -125,11 +125,99 @@ test("standalone mods check their own declared protobuf schema", () => {
   assert.throws(() => checkModProtos(root, declared), /does not belong.*proto-mod/);
 });
 
+const cli = join(REPO, "host/cli/src/main.ts");
+const tg = (...args: string[]) => spawnSync(process.execPath, [cli, ...args], { encoding: "utf8" });
+
 test("proto rejects the removed bridge schema option", () => {
-  const cli = join(REPO, "host/cli/src/main.ts");
-  const result = spawnSync(process.execPath, [cli, "dev", "proto", "--from=../eyepiece-pc", "--json"], { encoding: "utf8" });
+  const result = tg("dev", "proto", "--from=../eyepiece-pc", "--json");
   assert.equal(result.status, 1, result.stderr);
-  assert.match(JSON.parse(result.stdout).error, /unknown proto option --from/);
+  assert.match(JSON.parse(result.stdout).error, /unknown option '--from/);
+});
+
+test("unknown commands fail with exit 2 and a JSON error", () => {
+  for (const path of [["not-a-command"], ["dev", "not-a-command"], ["mod", "proxy", "yank", "nonsense"]]) {
+    const result = tg(...path, "--json");
+    assert.equal(result.status, 2, result.stderr);
+    const { ok, error } = JSON.parse(result.stdout);
+    assert.equal(ok, false);
+    assert.match(error, /^unknown command 'not-a-command'|^unknown command 'nonsense'/);
+  }
+});
+
+test("help: a command's page and the groups; the old top-level names are gone", () => {
+  assert.match(tg("dev", "proto", "--help").stdout, /Usage: tg dev proto/);
+  assert.match(tg("config", "--help").stdout, /Usage: tg config \[options\] <mod> \[settings\.\.\.\]/);
+  assert.match(tg("dev", "--help").stdout, /^ {2}proto /m);
+  assert.doesNotMatch(tg("--help").stdout, /^ {2}build /m);
+  for (const old of ["build", "proto", "push", "shell", "open", "snap", "key"]) assert.equal(tg(old, "--help").status, 2, old);
+});
+
+test("options that exclude each other, and numbers outside their choices, are usage errors", () => {
+  for (const args of [["dev", "proto", "--ts-only", "--check-bump"], ["dev", "snap", "--scale=3"], ["screencast", "--scale", "x"]]) {
+    const r = tg(...args, "--json");
+    assert.equal(r.status, 1, args.join(" "));
+    assert.equal(JSON.parse(r.stdout).ok, false);
+  }
+  assert.match(JSON.parse(tg("dev", "snap", "--scale=3", "--json").stdout).error, /Allowed choices are 1, 2, 4/);
+});
+
+test("an empty value on the command line is refused, not taken as omitted", () => {
+  for (const args of [["stop", "--serial="], ["dev", "check", "--dir="], ["dev", "pack", "--dir="], ["dev", "panel", "--dir="], ["dev", "proto-mod", "--dir="], ["dev", "build", "--platform="], ["mod", "list", "--mod-proxy="], ["mod", "proxy", "--proxy-dir="], ["screencast", "--host="], ["status", "--bundle="], ["dev", "build", "--only="]]) {
+    const r = tg(...args, "--json");
+    assert.equal(r.status, 1, args.join(" "));
+    assert.match(JSON.parse(r.stdout).error, /argument '' is invalid\. must not be empty/, args.join(" "));
+  }
+});
+
+test("an empty value is allowed where it means something: an open network's password", () => {
+  // --serial=none fails at the connection, which is past the parsing
+  const r = tg("network", "--serial=none", "--psk=", "--ap_psk=", "--json");
+  assert.equal(r.status, 1);
+  assert.doesNotMatch(JSON.parse(r.stdout).error, /must not be empty/);
+});
+
+test("--json --help and --json --version are JSON; screencast --stdout keeps its errors off stdout; an option's value is no command", () => {
+  const help = JSON.parse(tg("--json", "--help").stdout);
+  assert.equal(help.ok, true);
+  assert.match(help.help, /^Usage: tg /);
+  assert.deepEqual(JSON.parse(tg("--json", "--version").stdout), { ok: true, version: JSON.parse(readFileSync(join(REPO, "package.json"), "utf8")).version });
+  assert.equal(tg("dev", "build", "--only=a", "--core-only").status, 1);
+  const cast = tg("screencast", "--stdout", "--scale=3");
+  assert.equal(cast.status, 1);
+  assert.equal(cast.stdout, "");
+  assert.match(cast.stderr, /Allowed choices are 1, 2, 4/);
+  assert.equal(tg("mod", "proxy", "--proxy-port", "8787", "--help").status, 0);
+});
+
+test("an option never takes the next option as its value, and dev shell's host options come before its command", () => {
+  for (const args of [["network", "--psk", "--serial=none"], ["dev", "open", "pcdisplay", "--args", "--snap=ui.png"]]) {
+    const r = tg(...args, "--json");
+    assert.equal(r.status, 1, args.join(" "));
+    assert.match(JSON.parse(r.stdout).error, /option '--(psk <value>|args <args>)' argument missing/, args.join(" "));
+  }
+  // both fail while parsing: no goggles are involved
+  const late = tg("dev", "shell", "--json", "reboot", "--serial=X");
+  assert.equal(late.status, 1);
+  assert.match(JSON.parse(late.stdout).error, /--serial after the remote command/);
+});
+
+test("there is no help command: help is --help", () => {
+  const r = tg("help", "dev", "--json");
+  assert.equal(r.status, 2, r.stderr);
+  assert.match(JSON.parse(r.stdout).error, /^unknown command 'help'/);
+  assert.equal(tg("dev", "help").status, 2);
+});
+
+test("dev shell hands its command's options to the shell, --json before it is ours", () => {
+  // no goggles: the run fails at the connection, which is past the parsing
+  const env = { ...process.env, ANDROID_SERIAL: "none" };
+  const shell = (...args: string[]) => spawnSync(process.execPath, [cli, "dev", "shell", ...args], { encoding: "utf8", env });
+  for (const args of [["ls", "-la"], ["echo", "--help"], ["--adb", "echo", "--json"]]) {
+    const r = shell(...args);
+    assert.doesNotMatch(r.stdout + r.stderr, /unknown option|Usage:/, args.join(" "));
+    assert.doesNotMatch(r.stdout, /^{/, args.join(" "));
+  }
+  assert.equal(JSON.parse(shell("--json", "echo").stdout).ok, false);
 });
 
 test("standalone mod protobuf paths cannot escape the checkout", () => {

@@ -3,9 +3,19 @@
   "sdk": "^1.6.0",
   "id": "themes",
   "name": "Themes",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "summary": "Matching color palettes and looks for the tinkerglass console and DJI menus.",
   "description": "Choose a palette (Tinkerglass, Ember, Ocean, Violet, Joshua, Neon), a system look (Windows 98, XP Classic, Windows XP, Windows 7, TempleOS, Hannah Montana Linux, Bebian, Ubuntu) or Custom for the console and the stock UI's accents, panel backgrounds and borders. The Windows looks, TempleOS, Hannah Montana Linux and Bebian also change the console's shapes: square or raised edges, a title band, check boxes and trackbars; Windows 7 is translucent. Dark mode off gives the console the light variant of a palette. Custom reveals individual color pickers in the web panel. Original leaves both UIs unchanged. Pictures, video and warning/error/status colors stay unchanged. Theme changes apply live.",
+  "images": [
+    "docs/screenshots/example1.png",
+    "docs/screenshots/example2.png",
+    "docs/screenshots/example3.png",
+    "docs/screenshots/example4.png",
+    "docs/screenshots/example5.png",
+    "docs/screenshots/settings1.png",
+    "docs/screenshots/settings2.png",
+    "docs/screenshots/win98.png"
+  ],
   "authors": [
     { "name": "stv0g", "github": "https://github.com/stv0g" }
   ],

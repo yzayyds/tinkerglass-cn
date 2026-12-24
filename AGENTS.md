@@ -35,7 +35,7 @@ Everything goes through `tg` (in this checkout `pnpm tg …`, which is what the 
 one per line for `logs -f`). Exit code 0 = success.
 
 ```sh
-tg help                    # all commands
+tg --help | tg dev --help | tg mod --help | tg <command> --help   # commands and their options
 tg dev build               # NDK build → out/tinkerglass-<version>.zip
 tg web [--build]           # app with this tree's bundle (dev server or static build)
 pnpm test                    # host tests (~30 s); what needs Linux or a C compiler is skipped elsewhere
@@ -44,7 +44,7 @@ pnpm typecheck               # host TypeScript
 cd host/web && npx svelte-kit sync && npx svelte-check --tsconfig ./tsconfig.json
 (cd host/web && ../../node_modules/.bin/tsc -p src/service-worker/tsconfig.json)  # the service worker
 # with goggles (these change the goggles' state: install, push, start, stop, key, config)
-tg adb                     # root ADB over USB (DUML); the host's server makes SELinux permissive
+tg adb                     # root ADB over USB (DUML); SELinux stays as it is until the next command starts the host's server
 tg status | tg doctor (tools + goggles) | tg dev snap [--scale=2]
 tg logs --all --since=session --grep=<regex>   # one timeline: tinkerglass, bridge (B), kernel (K)
 tg ui go "Mods/Button sounds" && tg ui set Volume 30   # drive our console by meaning (docs/dev.md)

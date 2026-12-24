@@ -4,7 +4,7 @@
 import { device as contract, devPath } from "./contract.ts";
 import type { Device, ShellResult } from "./device.ts";
 import { Code, FILE_CHUNK, LinkError, READ_MAX, settings, type ControlLink } from "./link.ts";
-import { parseMeminfo, storageDisks, type SystemInfo } from "./sysinfo.ts";
+import { parseDu, parseMeminfo, storageDisks, type SystemInfo } from "./sysinfo.ts";
 import { fromLink, type TgdStatus } from "./tgd.ts";
 export interface SetResult {
   /** every setting of the mod, as stored (checked against the schema, defaults filled in) */
@@ -34,7 +34,8 @@ export interface Goggles {
   tail(path: string, lines: number): Promise<string>;
   /** the last `lines` lines of tinkerglass' log */
   log(lines: number): Promise<string>;
-  systemInfo(): Promise<SystemInfo>;
+  /** `ownPaths`: what to measure as tinkerglass' own (Backend.ownPaths) */
+  systemInfo(ownPaths?: readonly string[]): Promise<SystemInfo>;
 }
 
 const LOG = `${contract.paths.log}/${contract.files.log}`;
@@ -103,11 +104,12 @@ export class LinkGoggles implements Goggles {
     return [old, cur].filter(Boolean).join("\n");
   }
 
-  async systemInfo(): Promise<SystemInfo> {
+  async systemInfo(ownPaths: readonly string[] = []): Promise<SystemInfo> {
     const mem = await this.link.readWhole("/proc/meminfo", 64 * 1024);
     const mounts = await this.link.diskUsage();
     const disks = mounts.map((m) => ({ device: m.device, mount: m.path, totalKb: m.totalKb, usedKb: m.usedKb, freeKb: m.availKb }));
-    return { memory: parseMeminfo(mem ? new TextDecoder().decode(mem) : ""), disks: storageDisks(disks) };
+    const own = ownPaths.length ? await this.link.shellExec(`du -skx ${ownPaths.join(" ")} 2>/dev/null`).then((r) => parseDu(r.out), () => ({})) : {};
+    return { memory: parseMeminfo(mem ? new TextDecoder().decode(mem) : ""), disks: storageDisks(disks), own };
   }
 
   /** A `Device` view backed by this link (ShellExec + ReadFile + WriteFile), so screenshots, keys,
@@ -133,6 +135,18 @@ export class LinkDevice implements Device {
     if (!b) throw new Error(`no such file: ${path}`);
     if (b.length > READ_MAX) throw new Error(`${path} is larger than ${READ_MAX >> 20} MiB: not pulled`);
     return b;
+  }
+  async pullStream(path: string, onChunk: (chunk: Uint8Array) => void | Promise<void>): Promise<void> {
+    let off = 0;
+    for (;;) {
+      const d = await this.g.link.readFile(path, off, FILE_CHUNK);
+      if (!d.exists) throw new Error(`no such file: ${path}`);
+      if (d.data.length) {
+        await onChunk(d.data);
+        off += d.data.length;
+      }
+      if (d.data.length < FILE_CHUNK) break;
+    }
   }
   async reconnect(): Promise<void> {
     if (this.relink) this.g = await this.relink();

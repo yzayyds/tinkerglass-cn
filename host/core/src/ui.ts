@@ -630,17 +630,25 @@ export class UiDriver {
 }
 
 /** Keys that move the content's selection from s.sel to row `to`; the Logs filter pills are a row of
- *  their own (Left/Right among them, Down to the lines, Up back to the pill last used). */
+ *  their own (Left/Right among them, Down to the lines, Up back to the pill last used), and so are
+ *  Home's cards (entered at the first: select() plans again from there). */
 export function planMove(s: UiState, to: number): KeyName[] {
   const rows = s.items.filter((i) => i.selectable);
   const pill = (i: number) => s.items.find((x) => x.index === i)?.kind === "filter";
-  const cur = s.sel;
+  let cur = s.sel;
   if (pill(cur) && pill(to)) {
     const pills = rows.filter((r) => r.kind === "filter").map((r) => r.index);
     const d = pills.indexOf(to) - pills.indexOf(cur);
     return Array(Math.abs(d)).fill(d > 0 ? "RIGHT" : "LEFT");
   }
-  const lines = rows.filter((r) => r.kind !== "filter").map((r) => r.index);
+  const cards = rows.filter((r) => r.kind === "hero").map((r) => r.index);
+  if (cards.includes(cur) && cards.includes(to)) {
+    const d = cards.indexOf(to) - cards.indexOf(cur);
+    return Array(Math.abs(d)).fill(d > 0 ? "RIGHT" : "LEFT");
+  }
+  if (cards.includes(cur)) cur = cards[0];
+  if (cards.includes(to)) to = cards[0];
+  const lines = rows.filter((r) => r.kind !== "filter" && !cards.slice(1).includes(r.index)).map((r) => r.index);
   if (pill(cur)) return Array(lines.indexOf(to) + 1).fill("DOWN");
   if (pill(to)) return Array(lines.indexOf(cur) + 1).fill("UP");
   const d = lines.indexOf(to) - lines.indexOf(cur);

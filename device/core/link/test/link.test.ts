@@ -526,6 +526,7 @@ describe("core.link", { timeout: 60_000 }, () => {
     assert.match(tail.at(-1)!, /^line 499 /);
     assert.equal(await g.tail("/data/none.log", 5), "");
     assert.ok((await g.systemInfo()).memory, "/proc/meminfo over the link");
+    assert.ok((await g.systemInfo([log, "/missing*"])).own![`/${log.split("/")[1]}`] > 0, "du over the link, a missing path left out");
     // a /proc file reports size 0: read past the first piece, to its end
     const smaps = (await l.readWhole("/proc/self/smaps"))!;
     assert.ok(smaps.length > FILE_CHUNK, `${smaps.length} bytes of smaps`);

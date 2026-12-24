@@ -2,7 +2,7 @@
 // broken or missing store gives an empty log instead of an error.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { LINES, keepLog, keptLog } from "../src/lib/keptlog.ts";
+import { LINES, keepLog, keptLog, maskDeviceLabel, stamped } from "../src/lib/keptlog.ts";
 
 test("the page's log survives a reload, only its last lines, and a broken store is no log", () => {
   const m = new Map<string, string>();
@@ -25,4 +25,32 @@ test("a browser that denies sessionStorage (its getter throws) gives an empty lo
     assert.deepEqual(keptLog(), []);
     keepLog(["x"]);
   } finally { delete (globalThis as { sessionStorage?: unknown }).sessionStorage; }
+});
+
+test("device labels stay out of storage and older saved labels are masked on reload", () => {
+  const lines = ["connected (USB test-device)", "connected (USB multi\nline)", "ready"];
+  let saved = JSON.stringify(lines);
+  const store = { getItem: () => saved, setItem: (_: string, value: string) => { saved = value; } };
+  const expected = ["connected (goggles)", "connected (goggles)", "ready"];
+  assert.deepEqual(keptLog(store), expected);
+  keepLog(lines, store);
+  assert.deepEqual(JSON.parse(saved), expected);
+  assert.equal(lines[0], "connected (USB test-device)");
+});
+
+test("the next snapshot recovers a failed write without mixing tab histories", () => {
+  let saved = "[]";
+  const tab = { getItem: () => saved, setItem: (_: string, value: string) => { saved = value; } };
+  keepLog(["A"], tab);
+  keepLog(["A", "B"], { setItem: () => { throw new Error("quota"); } });
+  assert.deepEqual(keptLog(tab), ["A"]);
+  keepLog(["A", "B", "C"], tab);
+  assert.deepEqual(keptLog(tab), ["A", "B", "C"]);
+  assert.deepEqual(keptLog({ getItem: () => '["other"]' }), ["other"]);
+});
+
+test("a line starts with its time, and the device label is masked behind it", () => {
+  const line = stamped("connected (USB test-device)", new Date(0));
+  assert.equal(line, "1970-01-01T00:00:00.000Z connected (USB test-device)");
+  assert.equal(maskDeviceLabel(line), "1970-01-01T00:00:00.000Z connected (goggles)");
 });

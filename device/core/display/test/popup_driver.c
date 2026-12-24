@@ -3,6 +3,7 @@
  *   fill X0 Y0 X1 Y1 ARGB   paint a canvas rectangle (x1/y1 exclusive), ARGB in hex; no answer
  *   write                   publish the card: "published SEQ DX0 DY0 DX1 DY1" or "unchanged SEQ"
  *   premul                  as write, from the card's own pixels taken as premultiplied (tg_popup_write_card)
+ *   area X0 Y0 X1 Y1        as write, told that only this part of the card can differ
  *   read                    the reader takes the newest frame: "read SEQ X0 Y0 X1 Y1 ok|torn|none"
  *   tear                    as read, but the writer publishes a frame while the reader copies
  *   same                    "same" when the reader's copy equals the writer's card, else "differs"
@@ -59,6 +60,12 @@ int main(void) {
         } else if (!strncmp(line, "premul", 6)) {
             tg_popup_hdr *h = &file.h;
             if (tg_popup_write_card(h, canvas + h->y * CW + h->x, CW, 1))
+                printf("published %u %d %d %d %d\n", h->seq, h->dx0, h->dy0, h->dx1, h->dy1);
+            else printf("unchanged %u\n", h->seq);
+        } else if (sscanf(line, "area %d %d %d %d", &x0, &y0, &x1, &y1) == 4) {
+            tg_popup_hdr *h = &file.h;
+            const tg_popup_rect a = { x0, y0, x1, y1 };
+            if (tg_popup_write_areas(h, canvas + h->y * CW + h->x, CW, 0, &a, 1))
                 printf("published %u %d %d %d %d\n", h->seq, h->dx0, h->dy0, h->dx1, h->dy1);
             else printf("unchanged %u\n", h->seq);
         } else if (!strncmp(line, "read", 4)) {

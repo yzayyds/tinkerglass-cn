@@ -5,7 +5,9 @@
 
   const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
   const mobile = /iPhone|iPad|iPod|Android/.test(ua);
-  let { scroll = false }: { scroll?: boolean } = $props();
+  let { scroll = false, reason = undefined, ondismiss = undefined }: { scroll?: boolean; reason?: string | null; ondismiss?: () => void } = $props();
+  const detail = $derived(reason === undefined ? app.claimError : reason);
+  const dismiss = () => (ondismiss ? ondismiss() : (app.claimError = null));
   let note = $state<HTMLElement>();
   $effect(() => { if (scroll) note?.scrollIntoView({ block: "center", behavior: "smooth" }); });
 </script>
@@ -13,7 +15,7 @@
 <div class="note bad" role="alert" bind:this={note}>
   <Icon name="alert" />
   <strong>Could not access the goggles over USB</strong>
-  {#if app.claimError}<span class="small muted">{app.claimError}</span>{/if}
+  {#if detail}<span class="small muted">{detail}</span>{/if}
   <ul class="claim-list small">
     {#if !mobile}
       <li><strong>Windows:</strong> Interface 4 needs the <b>WinUSB</b> driver. Open <a href="https://zadig.akeo.ie" target="_blank" rel="noopener">Zadig</a>,
@@ -26,7 +28,7 @@ sudo udevadm control --reload</pre></li>
       <li>Another app on this phone may be holding the USB connection, or USB access was denied. Unplug and replug the goggles and try again.</li>
     {/if}
   </ul>
-  <div><button class="link" onclick={() => (app.claimError = null)}>Dismiss</button></div>
+  <div><button class="link" onclick={dismiss}>Dismiss</button></div>
 </div>
 
 <style>

@@ -2,6 +2,10 @@ name: Build mod release
 on:
   workflow_call:
     inputs:
+      assets-artifact:
+        description: name of an artifact of this run with files generated for the mod's assets/ (docs/mods.md, "Generated assets")
+        type: string
+        default: ""
       mod-proxy:
         description: mod proxy base URL to announce the release to (POST /repos/github.com/<repository>/-/releases/<tag>)
         type: string
@@ -38,9 +42,7 @@ jobs:
           version: 12.23.0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: platform/pnpm-lock.yaml
+          node-version: 24   # no cache: jobs of the mod repository could have written it
       - run: pnpm install --frozen-lockfile
         working-directory: platform
       - name: Verify mod and release tag
@@ -66,17 +68,23 @@ jobs:
         if: steps.mod.outputs.panel == 'true'
         working-directory: platform
         run: pnpm tg dev panel --dir=../mod
+      - name: Download generated assets
+        if: inputs.assets-artifact != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: ${{ inputs.assets-artifact }}
+          path: generated
       - name: Build mod release
         working-directory: platform
         env:
           MOD_ID: ${{ steps.mod.outputs.id }}
           HAS_PANEL: ${{ steps.mod.outputs.panel }}
+          HAS_ASSETS: ${{ inputs.assets-artifact != '' }}
         run: |
-          if [ "$HAS_PANEL" = true ]; then
-            pnpm tg dev pack --dir=../mod --panel="out/panels/$MOD_ID"
-          else
-            pnpm tg dev pack --dir=../mod
-          fi
+          args=(--dir=../mod)
+          if [ "$HAS_PANEL" = true ]; then args+=(--panel="out/panels/$MOD_ID"); fi
+          if [ "$HAS_ASSETS" = true ]; then args+=(--assets=../generated); fi
+          pnpm tg dev pack "${args[@]}"
       - name: Attest mod provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:

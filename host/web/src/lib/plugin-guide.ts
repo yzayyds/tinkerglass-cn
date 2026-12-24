@@ -1,17 +1,19 @@
 // Editorial guidance for the Chinese community build. These labels describe
 // the translation state and ordinary-user usefulness; they are not upstream
 // maturity or trust ratings.
+import { hasLocalizedVersion } from "./localized-versions.ts";
+
 export type ChineseState = "verified" | "pending";
 export type UserFit = "recommended" | "optional" | "avoid";
 export type PluginGuide = { chinese: ChineseState; fit: UserFit; outdated?: boolean };
 /** Latest version included in the bundled Chinese build. */
 const testedVersions: Record<string, string> = {
-  aircraft_list: "1.1.4", analog: "0.8.1", background: "4.6.2", backpack: "0.2.0",
+  aircraft_list: "1.2.0", analog: "0.9.0", background: "4.7.0", backpack: "0.2.0",
   bfconfig: "0.2.1", crashtest: "1.0.2", dgalants_clock: "0.1.1",
-  fwdump: "1.1.0", lookup: "1.0.0", maxde_doom: "0.9.2", network: "0.3.2",
-  osd_fonts: "0.4.1", overlap: "0.4.1", pcdisplay: "0.6.0", qol: "0.1.0",
+  fwdump: "1.1.0", lookup: "1.0.0", maxde_doom: "0.9.2", network: "0.4.0",
+  osd_fonts: "0.4.1", overlap: "0.4.1", pcdisplay: "0.7.0", qol: "0.1.0",
   raw_stream: "0.1.5", realview_wide: "0.6.2", riebart_stereodoom: "0.1.0",
-  screencast: "0.4.1", snow: "2.0.0", sounds: "1.3.1", template: "1.0.2", themes: "0.2.1",
+  screencast: "0.6.0", snow: "2.0.1", sounds: "1.3.1", template: "1.0.2", themes: "0.3.0",
   open_ofdm: "0.2.1", twotoz_analog: "0.1.92", zoladkow_dvraudio: "0.4.0",
 };
 
@@ -65,7 +67,7 @@ export function pluginGuide(id: string, version?: string): PluginGuide | undefin
   // Surface them immediately as untranslated and on-demand until reviewed.
   if (!known) return { chinese: "pending", fit: "optional" };
   if (known.chinese === "verified" && version && testedVersions[id] &&
-      version.replace(/^v/, "") !== testedVersions[id]) {
+      !hasLocalizedVersion(id, version)) {
     // The official catalog is fetched live. A newer release keeps its
     // usefulness label, but its translation is not yet verified for this UI.
     return { ...known, chinese: "pending", outdated: true };

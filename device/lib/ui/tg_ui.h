@@ -34,7 +34,27 @@ enum tg_ui_key {
     TG_UI_OK,         /* joystick press */
     TG_UI_BACK,       /* back button click */
     TG_UI_EXIT,       /* back held 1.5 s, or a stop signal: leave the app */
+    TG_UI_POINT,      /* tg_ui_pointer only: the pointer moved onto another target */
+    TG_UI_CLICK,      /* tg_ui_pointer only: the trigger clicked; see tg_ui_hit */
 };
+
+enum tg_ui_zone {
+    TG_UI_NOWHERE,
+    TG_UI_TAB,        /* a category in the rail */
+    TG_UI_ITEM,       /* a selectable item */
+    TG_UI_CARD,       /* the screen's card, a dialog or a list, but none of its targets */
+};
+enum tg_ui_part {
+    TG_UI_WHOLE,      /* the tab or item, outside its controls */
+    TG_UI_PREV,       /* a choice's left arrow */
+    TG_UI_TRACK,      /* a slider's bar; see at */
+};
+typedef struct {
+    int zone;
+    int index;        /* tab or item index */
+    int part;
+    int at;           /* TG_UI_TRACK: 0 at the bar's left end .. 1000 at its right */
+} tg_ui_target;
 
 enum tg_ui_font { TG_FONT_BODY, TG_FONT_STRONG, TG_FONT_SMALL, TG_FONT_TITLE, TG_FONT_MONO, TG_FONT_COUNT };
 
@@ -49,6 +69,10 @@ tg_ui *tg_ui_open(const char *app);
  * canvas starts transparent; tg_ui_pane and tg_ui_message draw the card). Falls back to
  * tg_ui_open's full screen when core.display can't show popups. */
 tg_ui *tg_ui_open_popup(const char *app);
+/* The same, with `draw` drawing and presenting the first frame, so the popup comes up with its content
+ * instead of an empty card. It is called again if the popup falls back to full screen. */
+typedef void (*tg_ui_draw)(tg_ui *ui, void *ctx);
+tg_ui *tg_ui_open_popup_drawn(const char *app, tg_ui_draw draw, void *ctx);
 /* A popup of any size at (x, y), e.g. a bar at the screen's foot. Nothing is drawn for it: the
  * canvas outside the rectangle is never shown, inside it starts transparent. No full-screen
  * fallback: NULL when core.display can't show it (or the rectangle is off the screen). */
@@ -61,6 +85,10 @@ tg_ui *tg_ui_open_popup_at(const char *app, int x, int y, int w, int h);
 tg_ui *tg_ui_open_canvas(const char *app);
 /* Give everything back; the stock GUI shows again. */
 void tg_ui_close(tg_ui *ui);
+/* Take a popup's card off the screen before tg_ui_close, so that what the app still has to write is
+ * not waited for. Returns once core.display has removed it (at most 0.5 s). The buttons stay the app's
+ * until tg_ui_close. Nothing for a full-screen app. */
+void tg_ui_hide(tg_ui *ui);
 /* Palette must outlive ui; NULL restores the toolkit's original colors. */
 void tg_ui_set_palette(tg_ui *ui, const tg_palette *palette);
 /* Style must outlive ui; NULL restores the toolkit's own shapes. */
@@ -81,6 +109,16 @@ uint32_t *tg_ui_pixels(tg_ui *ui);                /* canvas, TG_UI_W x TG_UI_H *
 int tg_ui_present(tg_ui *ui);                     /* 0 ok */
 /* Next key, waiting up to timeout_ms (-1 = forever). TG_UI_NONE on timeout. */
 int tg_ui_key(tg_ui *ui, int timeout_ms);
+/* The RC Motion 3 works in every app: Back, joystick, wheel (turn: up and down, click: OK) and
+ * the trigger (OK); its input is grabbed, so the hidden stock UI does not get it (under SELinux
+ * enforcing the grab is refused and core.display filters it). 0 turns that
+ * off, for an app that reads the controller itself. */
+void tg_ui_motion(tg_ui *ui, int on);
+/* For apps that draw with tg_ui_pane: report the pointer as TG_UI_POINT and TG_UI_CLICK (instead
+ * of the trigger's OK). The dialogs and lists here take the pointer either way. */
+void tg_ui_pointer(tg_ui *ui, int on);
+/* The target of the last TG_UI_POINT or TG_UI_CLICK on the last screen drawn. */
+tg_ui_target tg_ui_hit(const tg_ui *ui);
 /* Enable key sounds through the stock UI, including any installed sounds mod. */
 void tg_ui_key_sounds(tg_ui *ui);
 /* Play the opening key sound when the key was handled before opening the UI. */
@@ -110,24 +148,28 @@ enum tg_ui_item_kind {
     TG_ITEM_HEADER,
     TG_ITEM_PICKER,
     TG_ITEM_HERO,         /* a compact live card: consecutive heroes share the row */
-    TG_ITEM_LIVE,         /* one line of a status list: icon, label, reading; not selectable */
+    TG_ITEM_LIVE,         /* one line of a status list: icon, label, reading */
     TG_ITEM_ROW,          /* a slim reading: icon, label, value, tag; not selectable */
     TG_ITEM_ALERT,        /* a slim selectable line: level chip, text, time, an open chevron */
     TG_ITEM_NOTE,         /* a slim non-selectable line of text */
     TG_ITEM_FILTER,       /* a pill in the pane's filter strip; label is the current choice */
     TG_ITEM_BAR,          /* the apply bar, pinned under the pane's content */
     TG_ITEM_LOG,          /* label is the text, value the time, level the severity */
+    TG_ITEM_METER,        /* a read-only reading tile: icon, label, value, detail; a usage bar of pos within
+                           * min..max when max > min, filled in `dot` (0: the accent); two in a row stand
+                           * side by side; not selectable */
 };
 typedef struct {
     const char *label;
     const char *detail;   /* second line or NULL */
     const char *value;
     int kind;
-    int pos, min, max;    /* slider only: the bar shows pos within min..max */
+    int pos, min, max;    /* slider and meter: the bar shows pos within min..max */
     int icon, level;      /* status glyph and signal strength; log severity on a log row */
     uint32_t dot;
     int danger;
     const char *tag;      /* a small chip beside the label ("live", "1 watching") or NULL */
+    const char *keys;     /* hero and live only: the key hint ("OK  switch"), which makes it selectable; NULL: read-only */
 } tg_ui_item;
 
 #define TG_UI_DOT_GREY  0xff6b7b7eu
@@ -157,7 +199,7 @@ typedef struct {
     const char *title;
     const char *note;     /* transient result, e.g. "Applied" */
     int note_failed;      /* draws the note red (e.g. "Not applied") */
-    const char *status;   /* Home uptime and storage */
+    const char *status;   /* small text right of the title, or NULL */
 } tg_ui_head;
 
 typedef struct {
@@ -173,17 +215,23 @@ typedef struct {
     int pinned;           /* the last `pinned` items (before a trailing bar): read-only rows held at the pane's foot,
                            * above the bar, while the rows above them scroll; they scroll too if they need over half */
     const char *hint;     /* after the key hint, e.g. "BACK  close" */
+    int scroll;           /* read-only content that scrolls: `sel` is how many rows are above the first shown (0
+                           * while the rail has the keys) and no row is highlighted; the rail offers OK while rows are hidden below */
 } tg_ui_screen;
 
 /* Draw a screen: a rail of categories and the live content of the focused one. Clears the
  * canvas and draws the card. */
 void tg_ui_pane(tg_ui *ui, const tg_ui_screen *s);
+/* The rows of the last tg_ui_pane hidden below what it showed (its "··· N more"); 0 when the rest fit. */
+int tg_ui_pane_more(tg_ui *ui);
 /* A list under the selected row of the last tg_ui_pane; returns the chosen index, -1 on Back, -2 on exit. */
 int tg_ui_dropdown(tg_ui *ui, const char *title, const char *const *options, int n, int current);
 /* A modal with all of `text`, wrapped, under `title`; Up and Down scroll, OK or Back closes it. `level` colours the
- * title like a log row (0 plain, 1 warning, 2 error). 0 when closed, -1 on exit. */
+ * title like a log row (0 plain, 1 warning, 2 error). '\n' breaks a line, an empty one a paragraph. 1 when OK closed
+ * it, 0 when Back or Left did, -1 on exit. */
 int tg_ui_detail(tg_ui *ui, const char *title, const char *text, int level);
-/* A modal over the last screen: 1 for `ok`, 0 for `alt` (or Back), -1 on exit. */
+/* A modal over the last screen: 1 for `ok`, 0 for `alt` (or Back), -1 on exit. `text` is at most three lines,
+ * wrapped; '\n' breaks a line too, but the height is fixed, so keep it to a paragraph. */
 int tg_ui_dialog(tg_ui *ui, const char *title, const char *text, const char *ok, const char *alt, int danger);
 
 #endif

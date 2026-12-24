@@ -86,6 +86,7 @@ export function genHeader(platform: string = targetPlatform()): string {
   }
   const bypass = (device.keys as Record<string, { code: number }>)[device.bypass_key];
   L.push(`#define TG_BYPASS_KEY_CODE ${bypass.code}`);
+  for (const [k, v] of Object.entries(device.motion)) L.push(`#define TG_MOTION_${up(k)} ${typeof v === "number" ? v : str(v)}`);
   L.push("");
   L.push("", "/* usb: DJI's ids and modes, and the tinkerglass USB mode */");
   for (const [k, v] of Object.entries(device.usb)) {

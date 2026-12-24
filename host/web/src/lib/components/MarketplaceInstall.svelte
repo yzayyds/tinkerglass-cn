@@ -18,6 +18,7 @@
   import ModCatalog from "./ModCatalog.svelte";
   import ErrorNote from "./ErrorNote.svelte";
   import ExperimentalWarning from "./ExperimentalWarning.svelte";
+  import InstallSpace from "./InstallSpace.svelte";
   import ModReview from "./ModReview.svelte";
   import UsbClaimNote from "./UsbClaimNote.svelte";
   import { localizedDeploy } from "#web/test-bundle.ts";
@@ -199,7 +200,7 @@
 
   {#if localizedDeploy}
     <div class="note info zh-version-note" role="note">
-      <p><strong>选版本就是选语言：</strong>版本菜单里标 <strong>“已汉化（中文版）”</strong> 的版本会安装随本站发布的中文构建；标 <strong>“未汉化（英文原版）”</strong> 的版本会从官方市场下载英文原版。</p>
+      <p><strong>选版本就是选语言：</strong>版本菜单里标 <strong>“已汉化（中文版）”</strong> 的版本会安装本站的中文构建，包括保留下来的旧版本；标 <strong>“未汉化（英文原版）”</strong> 的版本会从官方市场下载英文原版。</p>
       <p>首次安装默认勾选 {guideIds(undefined, "recommended").length} 个推荐插件，并自动附带必需的依赖；如果已经安装过，默认保留当前已安装的插件，不会额外多选。如果官方刚发布了还没汉化的新版，展开该插件的版本下拉框即可看到并选择它；这时装到的是英文原版。</p>
       <p>屏幕投送必须搭配网络插件：勾选屏幕投送时，网络会被自动保留为勾选状态。</p>
     </div>
@@ -366,6 +367,7 @@
         downgrade={!!preview.downgrade}
         endsTry={!!preview.snapshot?.ram}
       />
+      {#if !preview.localBuild}<InstallSpace plan={preview.prepared.plan} />{/if}
       <div class="row">
         {#if !preview.localBuild}<button
             class:primary={!preview.downgrade}

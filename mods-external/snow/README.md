@@ -1,4 +1,4 @@
-# Snow (`snow` v2.0.0)
+# Snow (`snow` v2.0.1)
 
 Lightweight, pure-C fixed-point (`Q8.8`) **Snow, Xmas, Rain & Confetti** weather/effects overlay for **DJI Goggles 3** (`tinkerglass` schema-3 mod, `zv902` / `01.00.1600`).
 

@@ -57,7 +57,10 @@ test("tg dev check --strict fails on warnings, --list-rules and bad options beha
   assert.ok(rules.some((r) => r.id === "n3.selinux-bypass"));
   assert.ok(rules.every((r) => r.description));
 
-  const bad = runCli(["dev", "check", "--bogus"]);
+  const bad = runCli(["dev", "check", "--target=x", "--json"]);
   assert.equal(bad.code, 1);
-  assert.match(bad.out, /unknown check option --bogus/);
+  assert.match(JSON.parse(bad.out).error, /--target/);
+  const both = runCli(["dev", "check", "--dir=a", "--release=b", "--json"]);
+  assert.equal(both.code, 1);
+  assert.match(JSON.parse(both.out).error, /cannot be used with/);
 });

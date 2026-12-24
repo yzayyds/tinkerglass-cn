@@ -14,6 +14,7 @@ import { githubModSource } from "../../core/src/mod/source.ts";
 import { githubMaintainers, TRUST_POLICY } from "../../core/src/mod/trust.ts";
 import { composeMods } from "../../core/src/mod/compose.ts";
 import { makePlan } from "../../core/src/plan.ts";
+import { main } from "../src/cli.ts";
 import { modReader } from "../src/mod-reader.ts";
 import { createProxy } from "../../proxy/src/proxy.ts";
 
@@ -23,7 +24,7 @@ test("mod proxy no longer accepts manual discovery or fetch subcommands", () => 
     const result = spawnSync(process.execPath, ["host/cli/src/main.ts", "mod", "proxy", sub, "--json"],
       { cwd: root, encoding: "utf8" });
     assert.equal(result.status, 1);
-    assert.match(JSON.parse(result.stdout).error, /takes no arguments/);
+    assert.match(JSON.parse(result.stdout).error, /too many arguments/);
   }
 });
 
@@ -104,17 +105,17 @@ globalThis.fetch = async (input) => {
     for (const option of ["--sort", "--sort=invalid"]) {
       const badSort = spawnSync(process.execPath, [...args, option], { cwd: root, env, encoding: "utf8" });
       assert.equal(badSort.status, 1);
-      assert.match(JSON.parse(badSort.stdout).error, /--sort must be downloads or stars/);
+      assert.match(JSON.parse(badSort.stdout).error, /argument missing|Allowed choices are downloads, stars/);
     }
     const hidden = JSON.parse(execFileSync(process.execPath, args.filter((arg) => arg !== "--allow-untrusted"), { cwd: root, env, encoding: "utf8" }));
     assert.deepEqual(hidden.mods, [], "mods without a trusted attestation are not listed by default");
     const badTrust = spawnSync(process.execPath, [...args, "--trust=gold"], { cwd: root, env, encoding: "utf8" });
-    assert.match(JSON.parse(badTrust.stdout).error, /--trust must be provenance, org or maintainer/);
+    assert.match(JSON.parse(badTrust.stdout).error, /Allowed choices are provenance, org, maintainer/);
     assert.deepEqual(JSON.parse(execFileSync(process.execPath, [...args, "--trust=org"], { cwd: root, env, encoding: "utf8" })).mods, []);
     assert.match(text, /trust=none/);
     const invalid = spawnSync(process.execPath, [...args, "--proxy-dir=cache"], { cwd: root, env, encoding: "utf8" });
     assert.equal(invalid.status, 1);
-    assert.match(JSON.parse(invalid.stdout).error, /require a local proxy/);
+    assert.match(JSON.parse(invalid.stdout).error, /cannot be used with option/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -217,7 +218,7 @@ test("authenticated asset redirects never forward the token to another host", as
         return new Response(null, { status: 302, headers: { location: "https://release-assets.githubusercontent.com/file" } });
       return new Response(mod.archive);
     };
-    const read = modReader({ cmd: "test", pos: [], flags: new Map([["allow-untrusted", true as const]]), json: false });
+    const read = modReader({ allowUntrusted: true });
     assert.equal((await read(mod.source)).digest, mod.digest);
     assert.equal(new Headers(calls[0].init?.headers).get("authorization"), "Bearer test-token");
     assert.equal(new Headers(calls[1].init?.headers).get("authorization"), "Bearer test-token");
@@ -264,14 +265,13 @@ test("direct GitHub reads refuse archives without a trusted attestation unless -
       if (url.includes("/attestations/")) return Response.json({ attestations: [] });
       return new Response(mod.archive);
     };
-    const flags = (...names: string[]) => ({ cmd: "test", pos: [], flags: new Map(names.map((name) => [name, true as const])), json: false });
-    await assert.rejects(modReader(flags())(mod.source), /is not trusted \(no attestation stored\)/);
+    await assert.rejects(modReader({})(mod.source), /is not trusted \(no attestation stored\)/);
     assert.deepEqual(calls.filter((url) => url.includes("/attestations/")).map((url) => url.replace(/sha256:.*/, "")), [
       `https://api.github.com/repos/${mod.source.owner}/${mod.source.repo}/attestations/`,
       ...githubMaintainers(TRUST_POLICY).map((user) => `https://api.github.com/users/${user}/attestations/`),
     ]);
     calls.length = 0;
-    assert.equal((await modReader(flags("allow-untrusted"))(mod.source)).digest, mod.digest);
+    assert.equal((await modReader({ allowUntrusted: true })(mod.source)).digest, mod.digest);
     assert.equal(calls.some((url) => url.includes("/attestations/")), false);
   } finally { globalThis.fetch = originalFetch; }
 });
@@ -537,7 +537,7 @@ test("mod plan previews a downloaded release against a read-only fake device", {
       join(root, "host/cli/src/main.ts"), "mod", "apply", `--bundle=${bundle}`, "--allow-untrusted", mod.source.url,
       `--confirm=${"0".repeat(64)}`, "--yes", "--json",
     ], { cwd: root, env: { ...env, ADB: adb, ANDROID_SERIAL: "fake" }, encoding: "utf8" });
-    assert.match(JSON.parse(both.stdout).error, /cannot be combined/);
+    assert.match(JSON.parse(both.stdout).error, /cannot be used with option/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -651,8 +651,6 @@ test("mod plan --updates previews installed source's update without device write
 });
 
 test("mod attest signs the release with the given identity and uploads the bundle to the proxy", async () => {
-  await import("../src/mod-attest.ts");
-  const { commands } = await import("../src/registry.ts");
   const mod = await release("owner", "1.0.0", 1);
   const idToken = `${Buffer.from("{}").toString("base64url")}.${Buffer.from(JSON.stringify({ email: "me@example.com", email_verified: true })).toString("base64url")}.sig`;
   const originalFetch = globalThis.fetch;
@@ -677,12 +675,11 @@ test("mod attest signs the release with the given identity and uploads the bundl
     };
     const results: unknown[] = [];
     const out = (_human: string, data?: unknown) => { if (data) results.push(data); };
-    const args = (flags: [string, string | true][], pos = [mod.source.url]) =>
-      ({ cmd: "mod attest", pos, flags: new Map<string, string | true>(flags), json: true });
+    const attest = (flags: string[], pos: string[] = [mod.source.url]) => main(["mod", "attest", ...pos, ...flags, "--json"], out);
     const file = join(dir, "bundle.json");
-    const selection: [string, string][] = [["id", "alpha"], ["tag", mod.tag], ["sha256", mod.digest]];
-    const code = await commands["mod attest"].run(args([...selection, ["identity-token", idToken], ["url", "https://proxy.example"],
-      ["token", "admin.jwt.value"], ["out", file], ["json", true]]), out);
+    const selection = [`--id=alpha`, `--tag=${mod.tag}`, `--sha256=${mod.digest}`];
+    const code = await attest([...selection, `--identity-token=${idToken}`, "--url=https://proxy.example",
+      "--token=admin.jwt.value", `--out=${file}`]);
     assert.equal(code, 0);
     const result = results[0] as { identity: string; uploaded: boolean; sha256: string };
     assert.equal(result.identity, "me@example.com");
@@ -695,8 +692,14 @@ test("mod attest signs the release with the given identity and uploads the bundl
     assert.equal(statement.predicate.mod, "alpha");
     assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), uploads[0].body);
 
-    await assert.rejects(commands["mod attest"].run(args([["bogus", true]]), out), /unknown mod attest option/);
-    await assert.rejects(commands["mod attest"].run(args([], []), out), /one mod repository URL/);
+    const failures: string[] = [];
+    const fails = async (flags: string[], pos?: string[]) => {
+      failures.length = 0;
+      assert.equal(await main(["mod", "attest", ...(pos ?? [mod.source.url]), ...flags, "--json"], (human) => failures.push(human)), 1);
+      return failures[0];
+    };
+    assert.match(await fails(["--bogus"]), /unknown option '--bogus'/);
+    assert.match(await fails([], []), /missing required argument/);
   } finally {
     globalThis.fetch = originalFetch;
     rmSync(dir, { recursive: true, force: true });
@@ -704,8 +707,6 @@ test("mod attest signs the release with the given identity and uploads the bundl
 });
 
 test("mod attest uploads to the public proxy by default, without credentials, unless --no-upload", async () => {
-  await import("../src/mod-attest.ts");
-  const { commands } = await import("../src/registry.ts");
   const mod = await release("owner", "1.0.0", 1);
   const idToken = `${Buffer.from("{}").toString("base64url")}.${Buffer.from(JSON.stringify({ email: "me@example.com", email_verified: true })).toString("base64url")}.sig`;
   const originalFetch = globalThis.fetch;
@@ -738,16 +739,16 @@ test("mod attest uploads to the public proxy by default, without credentials, un
     const results: { uploaded: boolean }[] = [];
     let lines = 0;
     const out = (_human: string, data?: unknown) => { lines++; if (data) results.push(data as { uploaded: boolean }); };
-    const run = (flags: [string, string | true][]) => commands["mod attest"].run({ cmd: "mod attest", pos: [mod.source.url],
-      flags: new Map<string, string | true>([["id", "alpha"], ["tag", mod.tag], ["sha256", mod.digest], ["identity-token", idToken], ["json", true], ...flags]),
-      json: true }, out);
+    const run = (flags: string[]) => main(["mod", "attest", mod.source.url, "--id=alpha", `--tag=${mod.tag}`, `--sha256=${mod.digest}`,
+      `--identity-token=${idToken}`, "--json", ...flags], out);
     assert.equal(await run([]), 0);
     assert.deepEqual(uploads.map((upload) => [upload.url.startsWith(proxy), upload.authorization]), [[true, null]], "the public proxy, no token");
     assert.equal(results[0].uploaded, true);
     assert.equal(lines, 1, "with --json the result is the only output");
-    assert.equal(await run([["no-upload", true]]), 0);
+    assert.equal(await run(["--no-upload"]), 0);
     assert.equal(uploads.length, 1, "--no-upload sends nothing");
     assert.equal(results[1].uploaded, false);
-    await assert.rejects(run([["no-upload", true], ["url", proxy]]), /cannot be combined/);
+    assert.equal(await run(["--no-upload", `--url=${proxy}`]), 1);
+    assert.match((results[2] as unknown as { error: string }).error, /--no-upload.*cannot be used with option.*--url/);
   } finally { globalThis.fetch = originalFetch; }
 });

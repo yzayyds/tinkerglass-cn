@@ -6,7 +6,7 @@ import type { LinkGoggles } from "./goggles.ts";
 import type { TgdStatus } from "./tgd.ts";
 
 export interface Report {
-  report: 1;
+  report: 2;
   created: string;
   /** who made it: "web 0.1.0 (abc123)", "tg 0.1.0" */
   client: string;
@@ -15,8 +15,8 @@ export interface Report {
   firmware: string | null;
   selinux: string;
   status: TgdStatus | null;
-  /** every log the platform keeps, whole, every level; rotated copies included */
-  logs: Record<string, string>;
+  /** every log the platform keeps, whole, every level, a string per line; rotated copies included */
+  logs: Record<string, string[]>;
   /** the host's own log (the browser's USB/ADB steps), when the caller has one; no serial numbers */
   host?: string[];
 }
@@ -25,9 +25,10 @@ export interface Report {
 const ALL_LINES = Math.ceil((2 * device.limits.log_bytes) / 40);
 
 const text = (b: Uint8Array | null) => (b ? new TextDecoder().decode(b) : "");
+const linesOf = (t: string) => t.replace(/\r?\n$/, "").split(/\r?\n/);
 
 export async function collectReport(g: LinkGoggles, o: { client: string; platform?: string; firmware: string | null; status: TgdStatus | null; host?: string[] }): Promise<Report> {
-  const logs: Record<string, string> = { "tinkerglass.log": await g.log(ALL_LINES).catch((e) => `(unreadable: ${e})`) };
+  const logs: Record<string, string[]> = { "tinkerglass.log": linesOf(await g.log(ALL_LINES).catch((e) => `(unreadable: ${e})`)) };
   const files = [
     ...["pcdisplay", "screencast"].flatMap((mod) => {
       const bridge = devPath("run", `${mod}/${device.files.bridge_log}`);
@@ -37,11 +38,11 @@ export async function collectReport(g: LinkGoggles, o: { client: string; platfor
   ];
   for (const p of files) {
     const t = text(await g.readFile(p).catch(() => null));
-    if (t) logs[p.split("/").slice(-2).join("/")] = t;
+    if (t) logs[p.split("/").slice(-2).join("/")] = linesOf(t);
   }
   const enforce = text(await g.readFile("/sys/fs/selinux/enforce").catch(() => null)).trim();
   return {
-    report: 1,
+    report: 2,
     created: new Date().toISOString(),
     client: o.client,
     platform: o.platform,

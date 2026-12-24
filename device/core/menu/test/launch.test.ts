@@ -59,6 +59,12 @@ test("the console's and the console key's requests start an app as a tap does (T
   assert.deepEqual(launchedBy(), ["--console-key menu", "adb request", "apps menu", "boot request", "pc request"]);
 });
 
+test("a published request ends the worker's wait", async () => {
+  const { drive, started } = setup();
+  assert.deepEqual(drive("wake demo.0 now"), ["woken"]);
+  await until(() => started().length === 1, "and is started");
+});
+
 test("requests from several writers at once: each started once", async () => {
   const { drive, started, left } = setup();
   drive("put demo.0 a", "put demo.0 b", "put demo c", "take", "take");

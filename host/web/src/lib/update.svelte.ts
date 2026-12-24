@@ -27,6 +27,8 @@ class Updates {
   private switching = false;
   /** set by the layout: nothing is connected or running (not imported here: app.svelte.ts imports this file) */
   idle: () => boolean = () => false;
+  /** set by the layout: this page runs an operation */
+  busy: () => boolean = () => false;
   private readonly loaded = Date.now();
 
   async start() {
@@ -44,7 +46,11 @@ class Updates {
 
     let controlled = !!sw.controller;
     sw.addEventListener("controllerchange", () => {
-      if (this.switching) location.reload();
+      if (this.switching) {
+        // the page may refuse to unload (an operation started, "leave site?" cancelled): it is then stale
+        this.switching = false; this.waiting = null; this.stale = true;
+        location.reload();
+      }
       else if (controlled) this.stale = true;   // another tab switched; the first install only takes control
       controlled = true;
     });
@@ -73,6 +79,7 @@ class Updates {
    *  is idle (app.busy); other tabs are asked through the Web Lock. */
   async reload() {
     if (!(await othersIdle())) { this.blocked = true; return; }
+    if (this.busy()) return;   // an operation started while the other tabs were asked
     this.blocked = false;
     if (this.waiting && !this.stale) {
       this.switching = true;   // the new worker takes over, then controllerchange reloads

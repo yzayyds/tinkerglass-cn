@@ -16,6 +16,8 @@ export * from "./mod/plan.ts";
 export * from "./mod/release.ts";
 export * from "./mod/source.ts";
 export * from "./plan.ts";
+export * from "./other-mods.ts";
+export * from "./diagnostics.ts";
 export * from "./report.ts";
 export * from "./selinux.ts";
 export * from "./sysinfo.ts";

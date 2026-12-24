@@ -8,6 +8,7 @@
  *   race <line>   a writer's request, left while the next take reads one
  *   shrink <w> <h> <maxw> <maxh> <RRGGBBAA>...   scales that icon: "<w> <h> <RRGGBBAA>..."
  *   take          one turn of the worker; "taken"
+ *   wake <line>   that request, published 200 ms into a wait of 5 s: "woken" when it ends the wait, else "slept"
  *   stale         what the UI's start does: drop all there is, unread; "taken"
  * SPDX-License-Identifier: AGPL-3.0-or-later */
 #ifndef _GNU_SOURCE
@@ -49,6 +50,12 @@ static ssize_t racing_read(int fd, void *buf, size_t n) {
         g_race[0] = 0;
     }
     return r;
+}
+
+static void *late_put(void *line) {
+    usleep(200 * 1000);
+    put(line);
+    return NULL;
 }
 
 static void fake_log(char level, const char *comp, const char *fmt, ...) {
@@ -104,6 +111,18 @@ int main(int argc, char **argv) {
             *rest++ = 0;
             put_from(writer, rest);
         } else if (!strncmp(line, "race ", 5)) snprintf(g_race, sizeof g_race, "%s", line + 5);
+        else if (!strncmp(line, "wake ", 5)) {
+            int watch = tg_request_watch(g_launch);
+            int64_t t0 = tgc_mono_ms();
+            pthread_t t;
+            if (watch < 0 || pthread_create(&t, NULL, late_put, line + 5) != 0) { printf("no watch\n"); continue; }
+            tg_request_wait(watch, 5000);
+            int woken = tgc_mono_ms() - t0 < 2000;
+            pthread_join(t, NULL);
+            close(watch);
+            take_requests();
+            printf("%s\n", woken ? "woken" : "slept");
+        }
         else if (!strcmp(line, "take") || !strcmp(line, "stale")) {
             if (!strcmp(line, "take")) take_requests();
             else tg_request_drop(g_launch);

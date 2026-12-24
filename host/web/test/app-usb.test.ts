@@ -402,4 +402,23 @@ test("the web app uses one transport at a time, and only the goggles it is conne
     assert.deepEqual([app.lost, chooser], [false, 1], "goggles that answer need no choice");
     await app.disconnect();
   });
+
+  await t.test("the unknown-device question ends when its device goes, also before it is asked", { timeout: 2000 }, async () => {
+    const page = app as unknown as { askUnknownDevice(id: unknown, d: unknown): Promise<boolean>; usbGone(d: unknown): void };
+    const id = { raw: "wm170", assumedPlatform: "zv902" }, gone = new Usb("gone");
+    grant(b);
+    assert.equal(await page.askUnknownDevice(id, b), false, "with /app closed nothing would show the question");
+    assert.equal(app.deviceQuestion, null);
+    app.appOpen = true;
+    assert.equal(await page.askUnknownDevice(id, gone), false, "a device already unplugged is not asked about");
+    assert.equal(app.deviceQuestion, null);
+    const asked = page.askUnknownDevice(id, b);
+    while (!app.deviceQuestion) await new Promise((r) => setTimeout(r, 1));
+    page.usbGone(a);
+    assert.ok(app.deviceQuestion, "another device going changes nothing");
+    page.usbGone(b);
+    assert.equal(await asked, false);
+    assert.equal(app.deviceQuestion, null);
+    app.appOpen = false;
+  });
 });

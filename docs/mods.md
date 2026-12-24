@@ -126,9 +126,11 @@ The reusable workflow signs build provenance before publication; failure blocks 
 Its calling job must grant `contents: write`, `id-token: write` and `attestations: write`.
 Pin the reusable workflow to a platform commit SHA: it checks out that same commit for the
 toolchain and pins its actions. GitHub Enterprise Server does not provide the required reusable
-workflow identity context. Define supported SDK/app versions before publishing: archive readers require
-an exact SDK match, so an SDK bump can make existing mod releases incompatible with newer apps and
-new mod releases incompatible with older apps.
+workflow identity context.
+
+Before publishing, check [version compatibility](#version-compatibility). The app can read
+an archive built with its own SDK version or an earlier version in the same major series.
+
 For example, add `.github/workflows/ci.yml` to the mod repository:
 
 ```yaml
@@ -153,6 +155,42 @@ jobs:
       attestations: write
     uses: tinkerglass-org/tinkerglass/.github/workflows/mod-release.yml@<platform-commit-sha>
 ```
+
+#### Generated assets
+
+Commit generated assets when they are small and rarely change. Otherwise make them in a job of the mod's own CI, with
+any tool, and hand them to both shared workflows by artifact name:
+
+```yaml
+jobs:
+  assets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@<commit-sha>
+        with:
+          persist-credentials: false
+      - run: node make-assets.ts   # writes assets/*.bin, which git ignores
+      - uses: actions/upload-artifact@<commit-sha>
+        with:
+          name: assets
+          path: assets/*.bin
+          if-no-files-found: error
+  build:
+    needs: assets
+    if: github.ref_type != 'tag'
+    uses: tinkerglass-org/tinkerglass/.github/workflows/mod-build.yaml@<platform-commit-sha>
+    with:
+      assets-artifact: assets
+```
+
+The `release` job takes the same `needs` and `with`. The mod's code thus never runs in the job that signs and publishes.
+The artifact holds plain files only, without folders; each must match an entry of `assets` in `mod.json` and may not
+replace a committed file. An entry that matches nothing fails the build. The attestation proves which workflow packed the
+files, not how they were made: `tg mod review` lists every asset that is not a file of the commit.
+Before a local `tg dev build`, run the same script; for `tg dev pack`, files kept outside the checkout go in with
+`--assets=<directory>`.
+
+#### Verifying a release
 
 Public repositories support attestations; private/internal
 repositories require GitHub Enterprise Cloud. Verify a downloaded archive against its mod
@@ -519,7 +557,9 @@ not a substitute for trying the mod on an N3: declare `zv300` only after verifyi
   back to the build target (`TG_PLATFORM`, default `contract/device.json`'s `platform`).
   Schema 2 retains its optional `firmware` array and warning-only behavior.
 - `maturity` is `stable` (default), `alpha`, `beta` or `eol`. Beta mods are included and shown
-  by default, with a warning label; the experimental opt-in controls alpha mods only. End-of-life
+  by default, with a warning label; Developer mode controls alpha mods only: the web app
+  lists and offers them (marketplace and bundled mods) only with it on, except
+  installed ones and, for a mod installed as alpha, the other alpha releases of its repository. End-of-life
   mods are not selected by default and trigger a warning.
   Schema 3 rejects `experimental`; replace `true` with `maturity: "alpha"` and `false` with
   `maturity: "stable"`. Schema 2 retains `experimental`.
@@ -564,9 +604,16 @@ not a substitute for trying the mod on an N3: declare `zv300` only after verifyi
   `tg_mod_init` so changes made during startup are not missed; a mod that writes its own config or
   data folder during `tg_mod_init` therefore receives one `tg_mod_changed` call right after start.
 - A program with `"use": ["ui"]` gets the UI toolkit (`device/lib/ui/tg_ui.h`): it owns the
-  screen and the buttons while open, draws into a canvas, and gets keys by name. Preview its
+  screen and the buttons while open, draws into a canvas, and gets keys by name. The RC Motion 3
+  works without code: Back, joystick and wheel are the same keys, and the wheel click and trigger
+  are OK. Its input devices are taken once the controller's `wheel_keys` exists and grabbed, so
+  DJI's UI does not get them (under SELinux enforcing the grab is refused and `core.display`
+  filters them instead, untested). A program that reads the
+  controller itself calls `tg_ui_motion(ui, 0)`. `tg_ui_pointer(ui, 1)` reports the pointer as
+  `TG_UI_POINT`/`TG_UI_CLICK` with `tg_ui_hit()` naming the `tg_ui_pane` target under it (the
+  console does; the toolkit's dialogs and lists take the pointer in every program). Preview its
   screens on the PC: build it with `-DTG_HOST` (see `device/core/settings/test`), run it with
-  `TG_UI_KEYS=OK,DOWN,…` and `TG_UI_DUMP=/tmp/f-%02d.ppm`. `tg_ui_set_palette()` swaps the
+  `TG_UI_KEYS=OK,DOWN,CLICK@900:375,…` and `TG_UI_DUMP=/tmp/f-%02d.ppm`. `tg_ui_set_palette()` swaps the
   16-role `tg_palette` (`device/sdk/tg_palette.h`), and `tg_ui_load_palette()` syncs it live from
   `<run>/ui/palette` (`tg_palette_file`) so the console and other `tg_ui` apps follow a theme mod.
   `tg_ui_open_canvas()` gives only the fonts and the canvas, no screen and no buttons: for a
@@ -632,9 +679,10 @@ version in `requires`.
 
 The tinkerglass console (core.settings) opens from More → tinkerglass (Goggles N3: tinkerglass in the main menu) or with the joystick pushed
 left on the home screen (with nothing of DJI's open; core.display's `console_key` setting turns
-that off), on the category rail: Home on first use, the last category thereafter. Home is read-only: status cards, rows from mods that declare `home`, devices
-and viewers when present, and recent errors. OK on an error opens its line in Logs. Switches
-belong on the mods' pages. The rail has a LIVE footer and Logs has a source pill per log.
+that off), on the category rail: Home on first use, the last category thereafter. Home shows status cards, rows from mods that declare `home`, devices
+and viewers when present, and recent errors. OK on a card or row does what the mod's page would: it
+flips the first `toggle` among the mod's `menu` entries, else starts the first entry that is not hidden. A mod
+without one has a read-only card. Nothing extra is declared for it. OK on an error opens its line in Logs. The rail has a LIVE footer and Logs has a source pill per log.
 core.display draws pills by DJI's own readouts. None of it knows a mod by name: a mod
 gets each part by declaring it in `home` and writing a status file. The limits (`cards`, `mods`,
 `devices`, `errors`, `footer`, `logs`, `sources`, `pills`, `peers`) and the glyph names are in

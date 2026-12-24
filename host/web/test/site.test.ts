@@ -46,9 +46,10 @@ test("built site: the service worker precaches the whole build", { skip }, async
   const w = await installBuilt();
   await w.install();
   const cached = [...[...w.caches.stores.values()][0].entries.keys()].map((u) => u.slice(BASE.length)).sort();
-  // Every served file except the worker itself; pages as their folder URL.
-  const expected = files().filter((f) => f !== "service-worker.js" && f !== "_redirects").map((f) => f.replace(/(^|\/)index\.html$/, "$1")).sort();
+  // Every served file except the worker itself and the on-demand archive; pages as their folder URL.
+  const expected = files().filter((f) => f !== "service-worker.js" && f !== "_redirects" && !f.startsWith("localized-archive/")).map((f) => f.replace(/(^|\/)index\.html$/, "$1")).sort();
   assert.deepEqual(cached, expected);
+  assert.ok(cached.every((f) => !f.startsWith("localized-archive/")), "historical Chinese builds are fetched only when selected");
   for (const page of ["", "app/", "mods/", "about/"]) assert.ok(cached.includes(page), `page ${page || "/"}`);
   for (const f of ["bundle/tinkerglass.zip", "manifest.webmanifest", "_app/version.json"]) assert.ok(cached.includes(f), f);
   assert.ok(cached.includes("fallback.html"));

@@ -1,6 +1,6 @@
 // protobuf schemas with committed nanopb C code, so building the device code needs the NDK and
 // nothing else. `tg dev proto` regenerates (nanopb's generator: a local Python with `pip install nanopb
-// grpcio-tools`, else in a python container); `tg build` and the tests only check that the committed code belongs to its
+// grpcio-tools`, else in a python container); `tg dev build` and the tests only check that the committed code belongs to its
 // schema (a hash in the header of each generated file). A schema the host speaks also has
 // committed TypeScript code (ts-proto, run by buf: both npm packages, no protoc to install).
 //

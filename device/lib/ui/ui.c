@@ -19,6 +19,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/file.h>
+#ifndef TG_HOST
+#include <sys/inotify.h>
+#endif
 #include <sys/stat.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
@@ -43,7 +46,7 @@ void ui_log(tg_ui *ui, char level, const char *fmt, ...) {
     va_end(ap);
 }
 
-uint32_t *tg_ui_pixels(tg_ui *ui) { return ui->px; }
+uint32_t *tg_ui_pixels(tg_ui *ui) { ui->direct = 1; return ui->px; }
 
 int tg_ui_load_palette(tg_ui *ui) {
     char p[TGC_PATH_MAX];
@@ -215,7 +218,7 @@ static int st_ready(tg_ui *ui) {
 }
 
 static const char *const ITEM_KIND[] = { "submenu", "toggle", "choice", "slider", "action", "header", "picker",
-                                         "hero", "live", "row", "alert", "note", "filter", "bar", "log" };
+                                         "hero", "live", "row", "alert", "note", "filter", "bar", "log", "meter" };
 
 void ui_state_pane(tg_ui *ui, const tg_ui_screen *s) {
     if (!st_ready(ui)) return;
@@ -228,7 +231,8 @@ void ui_state_pane(tg_ui *ui, const tg_ui_screen *s) {
     for (int i = 0; i < s->ntabs; i++)
         st_add(o, n, ST_CAP, "rail\t%d\t%s\t%s\n", i, st_field(a, s->tabs[i].label), st_field(b, s->tabs[i].value));
     st_add(o, n, ST_CAP, "title\t%s\nnote\t%s\t%d\nstatus\t%s\nhint\t%s\nsel\t%d\n", st_field(a, s->head.title),
-           st_field(b, s->head.note), s->head.note_failed, st_field(c, s->head.status), st_field(d, s->hint), s->sel);
+           st_field(b, s->head.note), s->head.note_failed, st_field(c, s->head.status), st_field(d, s->hint),
+           s->scroll ? -1 : s->sel);   /* a scrolling pane's sel counts the rows above, no selection */
     for (int i = 0; i < s->n; i++) {
         const tg_ui_item *it = &s->items[i];
         int k = it->kind >= 0 && it->kind < (int)(sizeof ITEM_KIND / sizeof ITEM_KIND[0]) ? it->kind : 0;
@@ -341,17 +345,82 @@ void ui_state_poll(tg_ui *ui) {
     if (*token && strcmp(token, ui->st_written)) st_write(ui, 1);
 }
 
+/* An app's lock file, which core.display checks every round and removes when nobody holds it. That
+ * can fall between our open and our lock: the lock counts only while the path still names the locked
+ * file. Its check also takes the lock for a moment, so one refusal does not mean another app. */
+static int lock_file(const char *path) {
+    for (int tries = 0; tries < 20; tries++) {
+        if (tries) usleep(2000);
+        int fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+        if (fd < 0) return -1;
+        struct stat locked, named;
+        if (flock(fd, LOCK_EX | LOCK_NB) == 0 && fstat(fd, &locked) == 0 && stat(path, &named) == 0 &&
+            locked.st_dev == named.st_dev && locked.st_ino == named.st_ino) return fd;
+        close(fd);
+    }
+    return -1;
+}
+
+/* ---- core.display's socket ------------------------------------------------ */
+
+/* One datagram to core.display's worker: a button sound, or 'f' (popup frame). 1 sent, else 0 with errno. */
+static int display_send(tg_ui *ui, unsigned char what) {
+    struct sockaddr_un a = { .sun_family = AF_UNIX };
+    char path[TGC_PATH_MAX];
+    tgc_join(path, sizeof path, TG_PATH_RUN, TG_FILE_UI_SOUND_SOCKET);
+    if (strlen(path) >= sizeof a.sun_path) { errno = ENAMETOOLONG; return 0; }
+    strcpy(a.sun_path, path);
+    if (ui->sound_fd < 0) {
+        ui->sound_fd = socket(AF_UNIX, SOCK_DGRAM, 0);
+        if (ui->sound_fd >= 0 &&
+            (fcntl(ui->sound_fd, F_SETFD, FD_CLOEXEC) < 0 ||
+#ifdef TG_HOST   /* scripted keys come faster than the reader empties the queue (10 on Linux) */
+             setsockopt(ui->sound_fd, SOL_SOCKET, SO_SNDTIMEO, &(struct timeval){ .tv_sec = 1 }, sizeof(struct timeval)) < 0)) {
+#else
+             fcntl(ui->sound_fd, F_SETFL, O_NONBLOCK) < 0)) {
+#endif
+            int e = errno;
+            close(ui->sound_fd);
+            ui->sound_fd = -1;
+            errno = e;
+        }
+    }
+    return ui->sound_fd >= 0 && sendto(ui->sound_fd, &what, 1, 0, (struct sockaddr *)&a, sizeof a) == 1;
+}
+
 /* ---- popup mode: frames for core.display ---------------------------------- */
+
+#ifndef __linux__   /* the mods' host tests on macOS */
+#define fallocate(fd, mode, off, len) ftruncate(fd, (off) + (len))
+#endif
+
+/* The frame file: in RAM behind a link at the path core.display reads, since on /data a write can
+ * wait for the flash (330 ms seen). Room is reserved, as a full tmpfs is a SIGBUS at the first write
+ * otherwise; without room it is on /data. The lock tells core.display that the file is in use: it
+ * empties the one a crashed app left. -1: neither. */
+static int popup_file(const char *p, off_t len) {
+    char ram[TGC_PATH_MAX];
+    tgc_join(ram, sizeof ram, TG_PATH_RAM_TMP, TG_FILE_POPUP_FRAME);
+    unlink(p);
+    unlink(ram);
+    int fd = open(ram, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+    if (fd >= 0) {
+        if (flock(fd, LOCK_SH) == 0 && fallocate(fd, 0, 0, len) == 0 && symlink(ram, p) == 0) return fd;
+        close(fd);
+        unlink(ram);
+    }
+    fd = open(p, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+    if (fd >= 0 && ftruncate(fd, len) < 0) { close(fd); fd = -1; }
+    return fd;
+}
 
 static int popup_open(tg_ui *ui) {
     char p[TGC_PATH_MAX], l[TGC_PATH_MAX];
     tgc_join(p, sizeof p, TG_PATH_RUN, TG_FILE_POPUP);
     tgc_join(l, sizeof l, TG_PATH_RUN, TG_FILE_POPUP_LOCK);
-    ui->popup_lock = open(l, O_RDWR | O_CREAT | O_CLOEXEC, 0644);
-    if (ui->popup_lock < 0 || flock(ui->popup_lock, LOCK_EX | LOCK_NB) < 0) {
+    ui->popup_lock = lock_file(l);
+    if (ui->popup_lock < 0) {
         ui_log(ui, 'W', "popup: another app has one open");
-        if (ui->popup_lock >= 0) close(ui->popup_lock);
-        ui->popup_lock = -1;
         return -2;
     }
     ui->popup_len = sizeof(tg_popup_hdr) + (size_t)ui->pop_w * ui->pop_h * 4;
@@ -359,14 +428,14 @@ static int popup_open(tg_ui *ui) {
     char ack[TGC_PATH_MAX];
     tgc_join(ack, sizeof ack, TG_PATH_RUN, TG_FILE_POPUP ".shown");
     unlink(ack);
-    unlink(p);
-    ui->popup_fd = open(p, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
-    if (ui->popup_fd < 0 || ftruncate(ui->popup_fd, (off_t)ui->popup_len) < 0) return -1;
+    ui->popup_fd = popup_file(p, (off_t)ui->popup_len);
+    if (ui->popup_fd < 0) return -1;
     void *m = mmap(NULL, ui->popup_len, PROT_READ | PROT_WRITE, MAP_SHARED, ui->popup_fd, 0);
     if (m == MAP_FAILED) return -1;
     ui->popup_map = m;
     *ui->popup_map = (tg_popup_hdr){ .magic = TG_POPUP_MAGIC, .x = ui->pop_x, .y = ui->pop_y, .w = ui->pop_w, .h = ui->pop_h };
     ui->popup = 1;
+    (void)display_send(ui, 'f');   /* core.display prepares the slide while the app draws */
     return 0;
 }
 
@@ -377,9 +446,14 @@ static void popup_close(tg_ui *ui) {
         char p[TGC_PATH_MAX];
         tgc_join(p, sizeof p, TG_PATH_RUN, TG_FILE_POPUP);
         unlink(p);
+        tgc_join(p, sizeof p, TG_PATH_RAM_TMP, TG_FILE_POPUP_FRAME);
+        unlink(p);
         close(ui->popup_fd);
     }
-    if (ui->popup_lock >= 0) close(ui->popup_lock);
+    if (ui->popup_lock >= 0) {
+        close(ui->popup_lock);
+        (void)display_send(ui, 'f');   /* the card goes now */
+    }
     ui->popup_fd = ui->popup_lock = -1;
     ui->popup = 0;
 }
@@ -387,7 +461,16 @@ static void popup_close(tg_ui *ui) {
 /* the card's changed pixels, premultiplied (the UI's bitmaps are), published with the changed
  * area so core.display copies and redraws only that (tg_popup.h) */
 static int popup_present(tg_ui *ui) {
-    if (tg_popup_write(ui->popup_map, ui->px, TG_UI_W) && !ui->pushed++) ui_log(ui, 'I', "first popup frame");
+    tg_popup_hdr *h = ui->popup_map;
+    tg_popup_rect a[UI_DAMAGE] = { { 0, 0, h->w, h->h } };
+    int n = 1;
+    if (h->seq && !ui->direct)
+        for (n = 0; n < ui->ndamage; n++)
+            a[n] = (tg_popup_rect){ ui->damage[n].x0 - h->x, ui->damage[n].y0 - h->y, ui->damage[n].x1 - h->x, ui->damage[n].y1 - h->y };
+    ui->ndamage = 0;
+    if (!tg_popup_write_areas(h, ui->px + (size_t)h->y * TG_UI_W + h->x, TG_UI_W, 0, a, n)) return 0;
+    (void)display_send(ui, 'f');   /* not taken: core.display looks every 20 ms anyway */
+    if (!ui->pushed++) ui_log(ui, 'I', "first popup frame");
     return 0;
 }
 
@@ -398,7 +481,52 @@ __attribute__((unused)) static int popup_shown(void) {
     return access(p, F_OK) == 0;
 }
 
-enum { UI_KEY_BACK_HELD = TG_UI_EXIT + 1 };
+enum { UI_KEY_BACK_HELD = TG_UI_CLICK + 1 };
+
+/* ---- the pointer ---------------------------------------------------------- */
+
+/* the screen's targets changed under the pointer: resting, it chooses nothing, and whatever it
+ * reaches next counts as new */
+void ui_pointer_anchor(tg_ui *ui) {
+    ui->anchored = 1;
+    ui->anchor_x = ui->ptr_x;
+    ui->anchor_y = ui->ptr_y;
+    ui->hover = (tg_ui_target){ 0 };
+}
+
+/* x, y: where the pointer is, or for a click where the trigger was pressed */
+static int pointer_event(tg_ui *ui, int x, int y, int click) {
+    ui->ptr_x = x;
+    ui->ptr_y = y;
+    if (!ui->pointer) return click ? TG_UI_OK : TG_UI_NONE;
+    /* aimed off the screen: not a click on what is behind the card */
+    if (click && (x < 0 || y < 0 || x >= TG_UI_W || y >= TG_UI_H)) return TG_UI_NONE;
+    if (!click && ui->anchored &&
+        llabs((long long)x - ui->anchor_x) < UI_HOVER_SLACK && llabs((long long)y - ui->anchor_y) < UI_HOVER_SLACK)
+        return TG_UI_NONE;
+    ui->anchored = 0;
+    tg_ui_target t = ui_hit_at(ui, x, y);
+    int same = t.zone == ui->hover.zone && t.index == ui->hover.index;
+    int left_tab = ui->hover.zone == TG_UI_TAB;      /* its highlight goes */
+    /* a click may open another screen: its target at the same zone and index is a new one */
+    ui->hover = click ? (tg_ui_target){ 0 } : t;
+    if (!click && (same || (t.zone != TG_UI_TAB && t.zone != TG_UI_ITEM && !left_tab))) return TG_UI_NONE;
+    ui->hit = t;
+    ui->pointing = 1;
+    /* a list the click opens goes under the clicked row, which may not be the drawn selection */
+    if (click && t.zone == TG_UI_ITEM) ui_row_box(ui, t.index);
+    return click ? TG_UI_CLICK : TG_UI_POINT;
+}
+
+/* a button moved the selection: the resting hand must not take it back */
+static void pointer_rest(tg_ui *ui) {
+    ui->pointing = 0;
+    ui_pointer_anchor(ui);
+    ui_touch_cancel(ui);
+}
+
+void tg_ui_pointer(tg_ui *ui, int on) { ui->pointer = on; }
+tg_ui_target tg_ui_hit(const tg_ui *ui) { return ui->hit; }
 
 #ifndef TG_HOST
 /* ---- device: DJI display HAL ------------------------------------------- */
@@ -568,26 +696,9 @@ static int lease_take(tg_ui *ui) {
     char p[TGC_PATH_MAX], ack[TGC_PATH_MAX];
     tgc_join(p, sizeof p, TG_PATH_RUN, TG_FILE_GUI_HIDE);
     tgc_join(ack, sizeof ack, TG_PATH_RUN, TG_FILE_GUI_HIDDEN);
-    /* core.display removes a lease file nobody holds, possibly between our open and our lock
-     * (right after the previous holder let go): the lock counts only while the path still names
-     * the locked file */
-    int fd = -1;
-    for (int tries = 0; tries < 10 && fd < 0; tries++) {
-        fd = open(p, O_RDWR | O_CREAT | O_CLOEXEC, 0644);
-        if (fd < 0 || flock(fd, LOCK_EX | LOCK_NB) < 0) {
-            ui_log(ui, 'E', "GUI-hide lease unavailable (another app in front?)");
-            if (fd >= 0) close(fd);
-            return -1;
-        }
-        struct stat locked, named;
-        if (fstat(fd, &locked) != 0 || stat(p, &named) != 0 ||
-            locked.st_dev != named.st_dev || locked.st_ino != named.st_ino) {
-            close(fd);
-            fd = -1;
-        }
-    }
+    int fd = lock_file(p);
     if (fd < 0) {
-        ui_log(ui, 'E', "GUI-hide lease file keeps disappearing");
+        ui_log(ui, 'E', "GUI-hide lease unavailable (another app in front?)");
         return -1;
     }
     char b[16];
@@ -614,6 +725,73 @@ static void lease_give(tg_ui *ui) {
     for (int i = 0; i < 25 && access(ack, F_OK) == 0; i++) usleep(20000);
 }
 
+/* ---- device: RC Motion 3 ------------------------------------------------- */
+
+/* DJI's uinput devices, found by name; dji_glasses creates them anew when it restarts. The other
+ * two exist without a controller, so nothing is taken until the wheel's is there. */
+static void motion_scan(tg_ui *ui) {
+    static const char *const names[UI_MOTION_DEVS] = { TG_MOTION_TOUCH_DEV, TG_MOTION_BACK_DEV, TG_MOTION_WHEEL_DEV };
+    int found[UI_MOTION_DEVS] = { -1, -1, -1 };
+    for (int n = 0; n < 32; n++) {
+        char p[64], name[80] = "";
+        snprintf(p, sizeof p, "%s/event%d", TG_PATH_INPUT_DIR, n);
+        int fd = open(p, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+        if (fd < 0) continue;
+        int i = UI_MOTION_DEVS;
+        if (ioctl(fd, EVIOCGNAME(sizeof name - 1), name) >= 0)
+            for (i = 0; i < UI_MOTION_DEVS; i++)
+                if (ui->motion_fd[i] < 0 && found[i] < 0 && !strcmp(name, names[i])) break;
+        if (i == UI_MOTION_DEVS) close(fd);
+        else found[i] = fd;
+    }
+    int present = ui->motion_fd[UI_MOTION_WHEEL] >= 0 || found[UI_MOTION_WHEEL] >= 0;
+    for (int i = 0; i < UI_MOTION_DEVS; i++) {
+        if (found[i] < 0) continue;
+        if (!present) { close(found[i]); continue; }
+        /* the hidden UI must not act on it; refused under enforcing */
+        if (ioctl(found[i], EVIOCGRAB, 1) < 0 && !ui->grab_warned++) ui_log(ui, 'W', "no grab on %s: %s", names[i], strerror(errno));
+        ui->motion_fd[i] = found[i];
+        if (i == UI_MOTION_TOUCH) tgm_reset(&ui->touch);
+    }
+}
+
+static void motion_drop(tg_ui *ui, int i) {
+    if (ui->motion_fd[i] < 0) return;
+    close(ui->motion_fd[i]);
+    ui->motion_fd[i] = -1;
+    if (i == UI_MOTION_BACK) ui->back_down_ms[1] = 0;   /* its release will not arrive */
+}
+
+static void motion_open(tg_ui *ui) {
+    if (ui->motion_watch < 0) {
+        ui->motion_watch = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+        /* IN_ATTRIB: a new node may only become readable after its creation */
+        if (ui->motion_watch < 0 || inotify_add_watch(ui->motion_watch, TG_PATH_INPUT_DIR, IN_CREATE | IN_ATTRIB) < 0)
+            ui_log(ui, 'W', "a controller connecting later is not seen: %s", strerror(errno));
+    }
+    motion_scan(ui);
+}
+
+static void motion_close(tg_ui *ui) {
+    for (int i = 0; i < UI_MOTION_DEVS; i++) motion_drop(ui, i);
+    if (ui->motion_watch >= 0) close(ui->motion_watch);
+    ui->motion_watch = -1;
+}
+
+void ui_touch_cancel(tg_ui *ui) {
+    struct input_event ev;
+    if (ui->motion_fd[UI_MOTION_TOUCH] >= 0)
+        while (read(ui->motion_fd[UI_MOTION_TOUCH], &ev, sizeof ev) == (ssize_t)sizeof ev) tgm_feed(&ui->touch, &ev);
+    tgm_cancel(&ui->touch);
+}
+
+void tg_ui_motion(tg_ui *ui, int on) {
+    if (ui->canvas) return;
+    ui->motion = on;
+    if (on) motion_open(ui);
+    else motion_close(ui);
+}
+
 /* ---- device: buttons ----------------------------------------------------- */
 
 static const struct { const char *dev; int code; int key; } KEYMAP[] = {
@@ -633,25 +811,95 @@ static int keys_open(tg_ui *ui) {
          * enforcing the grab is refused and core.display keeps the keys from the hidden UI */
         if (ioctl(ui->key_fd[i], EVIOCGRAB, 1) < 0) ui_log(ui, 'I', "no grab on %s (%s): core.display filters the UI's keys", p, strerror(errno));
     }
+    if (ui->motion) motion_open(ui);
     return 0;
 }
 
+static void *key_close(void *fd) { close(*(int *)fd); return NULL; }
+
+/* A grabbed device's keys go to everyone again as soon as its close starts, but the close takes the kernel
+ * ~0.2 s: both at once, or a press just after the popup went is lost while the other one closes. */
 static void keys_close(tg_ui *ui) {
-    for (int i = 0; i < 2; i++) if (ui->key_fd[i] >= 0) { close(ui->key_fd[i]); ui->key_fd[i] = -1; }
+    pthread_t t;
+    int aside = ui->key_fd[0] >= 0 && pthread_create(&t, NULL, key_close, &ui->key_fd[0]) == 0;
+    for (int i = aside; i < 2; i++) if (ui->key_fd[i] >= 0) close(ui->key_fd[i]);
+    if (aside) pthread_join(t, NULL);
+    ui->key_fd[0] = ui->key_fd[1] = -1;
+    motion_close(ui);
+}
+
+/* src: 0 the goggles' button, 1 the controller's; each holds on its own */
+static int back_key(tg_ui *ui, int src, int value) {
+    if (value == 1) ui->back_down_ms[src] = tgc_mono_ms();
+    else if (value == 0 && ui->back_down_ms[src]) { ui->back_down_ms[src] = 0; return TG_UI_BACK; }
+    return TG_UI_NONE;
+}
+
+static int motion_key(tg_ui *ui, int dev, const struct input_event *ev) {
+    if (ev->type != EV_KEY) return TG_UI_NONE;
+    if (dev == UI_MOTION_BACK) return ev->code == TG_MOTION_BACK_CODE ? back_key(ui, 1, ev->value) : TG_UI_NONE;
+    if (ev->value == 1) {
+        if (ev->code == TG_MOTION_CLICK_CODE) return TG_UI_OK;
+        if (ev->code == TG_MOTION_CW_CODE) return TG_UI_DOWN;
+        if (ev->code == TG_MOTION_CCW_CODE) return TG_UI_UP;
+    }
+    if (ev->value == 0) return TG_UI_NONE;
+    if (ev->code == TG_MOTION_UP_CODE) return TG_UI_UP;
+    if (ev->code == TG_MOTION_DOWN_CODE) return TG_UI_DOWN;
+    if (ev->code == TG_MOTION_LEFT_CODE) return TG_UI_LEFT;
+    if (ev->code == TG_MOTION_RIGHT_CODE) return TG_UI_RIGHT;
+    return TG_UI_NONE;
+}
+
+/* the press that opened us */
+static int just_opened(tg_ui *ui) {
+    if (tgc_mono_ms() - ui->opened_ms >= 400) return 0;
+    ui->st_dropped++;
+    ui_state_flush(ui);
+    return 1;
+}
+
+static int motion_read(tg_ui *ui, int dev) {
+    struct input_event ev;
+    int moved = 0;
+    while (read(ui->motion_fd[dev], &ev, sizeof ev) == (ssize_t)sizeof ev) {
+        if (dev == UI_MOTION_TOUCH) {
+            int r = tgm_feed(&ui->touch, &ev);
+            moved |= r & TGM_MOVE;
+            if (!(r & TGM_CLICK) || just_opened(ui)) continue;
+            int k = pointer_event(ui, ui->touch.press_x, ui->touch.press_y, 1);
+            if (k != TG_UI_NONE) return k;
+        } else {
+            if (ev.type != EV_KEY || just_opened(ui)) continue;
+            int k = motion_key(ui, dev, &ev);
+            if (k != TG_UI_NONE) return k;
+        }
+    }
+    /* once per batch: the pointer reports 200 times a second, a redraw takes longer */
+    return moved ? pointer_event(ui, ui->touch.x, ui->touch.y, 0) : TG_UI_NONE;
 }
 
 static int key_next(tg_ui *ui, int timeout_ms) {
     int64_t end = timeout_ms < 0 ? -1 : tgc_mono_ms() + timeout_ms;
     const char *devs[2] = { TG_KEY_BACK_DEV, TG_KEY_UP_DEV };
     while (!g_stop) {
-        answer_screencap(ui);
-        ui_state_poll(ui);
         int64_t now = tgc_mono_ms();
-        if (ui->back_down_ms && now - ui->back_down_ms >= 1500) { ui->back_down_ms = 0; return UI_KEY_BACK_HELD; }
+        if (now - ui->served_ms >= 50) {         /* not at the pointer's rate */
+            answer_screencap(ui);
+            ui_state_poll(ui);
+            ui->served_ms = now;
+        }
+        for (int i = 0; i < 2; i++)
+            if (ui->back_down_ms[i] && now - ui->back_down_ms[i] >= 1500) {
+                ui->back_down_ms[0] = ui->back_down_ms[1] = 0;
+                return UI_KEY_BACK_HELD;
+            }
         if (end >= 0 && now >= end) return TG_UI_NONE;
-        struct pollfd pf[2] = { { ui->key_fd[0], POLLIN, 0 }, { ui->key_fd[1], POLLIN, 0 } };
+        struct pollfd pf[3 + UI_MOTION_DEVS] = { { ui->key_fd[0], POLLIN, 0 }, { ui->key_fd[1], POLLIN, 0 },
+                                                 { ui->motion_watch, POLLIN, 0 } };
+        for (int i = 0; i < UI_MOTION_DEVS; i++) pf[3 + i] = (struct pollfd){ ui->motion_fd[i], POLLIN, 0 };
         int wait = end >= 0 && end - now < 100 ? (int)(end - now) : 100;
-        int r = poll(pf, 2, wait);
+        int r = poll(pf, 3 + UI_MOTION_DEVS, wait);
         if (r < 0 && errno != EINTR) return TG_UI_EXIT;
         if (r <= 0) continue;
         for (int i = 0; i < 2; i++) {
@@ -659,23 +907,37 @@ static int key_next(tg_ui *ui, int timeout_ms) {
             if (!(pf[i].revents & POLLIN)) continue;
             struct input_event ev;
             while (read(ui->key_fd[i], &ev, sizeof ev) == (ssize_t)sizeof ev) {
-                if (ev.type != EV_KEY) continue;
-                if (tgc_mono_ms() - ui->opened_ms < 400) {   /* the press that opened us */
-                    ui->st_dropped++;
-                    ui_state_flush(ui);
-                    continue;
-                }
+                if (ev.type != EV_KEY || just_opened(ui)) continue;
                 for (size_t k = 0; k < sizeof KEYMAP / sizeof KEYMAP[0]; k++) {
                     if (strcmp(KEYMAP[k].dev, devs[i]) || KEYMAP[k].code != ev.code) continue;
                     if (KEYMAP[k].key == TG_UI_BACK) {
-                        if (ev.value == 1) ui->back_down_ms = tgc_mono_ms();
-                        else if (ev.value == 0 && ui->back_down_ms) { ui->back_down_ms = 0; return TG_UI_BACK; }
+                        if (back_key(ui, 0, ev.value)) return TG_UI_BACK;
                     } else if (ev.value == 1 || (ev.value == 2 && KEYMAP[k].key != TG_UI_OK)) {
                         return KEYMAP[k].key;
                     }
                 }
             }
         }
+        int rescan = 0;
+        for (int i = 0; i < UI_MOTION_DEVS; i++) {
+            if (pf[3 + i].revents & (POLLERR | POLLHUP | POLLNVAL)) {   /* dji_glasses restarted */
+                motion_drop(ui, i);
+                if (i == UI_MOTION_WHEEL) {      /* no controller: let the others go */
+                    motion_drop(ui, UI_MOTION_TOUCH);
+                    motion_drop(ui, UI_MOTION_BACK);
+                }
+                rescan = 1;
+            } else if (pf[3 + i].revents & POLLIN) {
+                int k = motion_read(ui, i);
+                if (k != TG_UI_NONE) return k;
+            }
+        }
+        if (pf[2].revents & POLLIN) {
+            char buf[512];
+            while (read(ui->motion_watch, buf, sizeof buf) > 0) {}
+            rescan = 1;
+        }
+        if (rescan) motion_scan(ui);
     }
     return TG_UI_EXIT;
 }
@@ -689,6 +951,18 @@ static int lease_take(tg_ui *ui) { ui->lease_fd = -1; return 0; }
 static void lease_give(tg_ui *ui) { (void)ui; }
 static int keys_open(tg_ui *ui) { (void)ui; return 0; }
 static void keys_close(tg_ui *ui) { (void)ui; }
+void tg_ui_motion(tg_ui *ui, int on) { (void)ui; (void)on; }
+void ui_touch_cancel(tg_ui *ui) { (void)ui; }
+
+/* a key's name, or the pointer: POINT@x:y and CLICK@x:y */
+static int token_key(tg_ui *ui, const char *tok) {
+    static const char *names[] = { "", "UP", "DOWN", "LEFT", "RIGHT", "OK", "BACK", "EXIT" };
+    int x, y;
+    if (sscanf(tok, "POINT@%d:%d", &x, &y) == 2) return pointer_event(ui, x, y, 0);
+    if (sscanf(tok, "CLICK@%d:%d", &x, &y) == 2) return pointer_event(ui, x, y, 1);
+    for (int i = 1; i < 8; i++) if (!strcmp(tok, names[i])) return i == TG_UI_EXIT ? UI_KEY_BACK_HELD : i;
+    return TG_UI_NONE;
+}
 
 int tg_ui_present(tg_ui *ui) {
     if (ui->canvas) return -1;
@@ -713,7 +987,6 @@ int tg_ui_present(tg_ui *ui) {
 /* TIMEOUT in $TG_UI_KEYS is a wait that ran out: TG_UI_NONE when the app waits with a timeout,
  * skipped when it waits forever (such a wait never runs out). */
 static int key_next(tg_ui *ui, int timeout_ms) {
-    static const char *names[] = { "", "UP", "DOWN", "LEFT", "RIGHT", "OK", "BACK", "EXIT" };
     static char *keys, *pos;
     answer_screencap(ui);
     if (!keys) { const char *k = getenv("TG_UI_KEYS"); keys = strdup(k ? k : ""); pos = keys; }
@@ -732,7 +1005,8 @@ static int key_next(tg_ui *ui, int timeout_ms) {
             if (ch != '\n') { if (len < sizeof line - 1) line[len++] = ch; continue; }
             line[len] = 0;
             len = 0;
-            for (int i = 1; i < 8; i++) if (!strcmp(line, names[i])) return i == TG_UI_EXIT ? UI_KEY_BACK_HELD : i;
+            int k = token_key(ui, line);
+            if (k != TG_UI_NONE) return k;
         }
         return TG_UI_EXIT;
     }
@@ -741,7 +1015,8 @@ static int key_next(tg_ui *ui, int timeout_ms) {
         pos = strchr(pos, ',');
         if (pos) *pos++ = 0;
         if (!strcmp(tok, "TIMEOUT") && timeout_ms >= 0) return TG_UI_NONE;
-        for (int i = 1; i < 8; i++) if (!strcmp(tok, names[i])) return i == TG_UI_EXIT ? UI_KEY_BACK_HELD : i;
+        int k = token_key(ui, tok);
+        if (k != TG_UI_NONE) return k;
     }
     return TG_UI_EXIT;
 }
@@ -755,32 +1030,19 @@ int tg_ui_key(tg_ui *ui, int timeout_ms) {
     if (k == UI_KEY_BACK_HELD) {
         tg_ui_key_sound(ui, TG_UI_BACK);
         k = TG_UI_EXIT;
-    } else tg_ui_key_sound(ui, k);
-    if (k != TG_UI_NONE) ui->st_keys++;
+    } else tg_ui_key_sound(ui, k == TG_UI_CLICK && ui->hit.zone != TG_UI_CARD ? TG_UI_OK : k);
+    if (k != TG_UI_NONE && k != TG_UI_POINT) {
+        ui->st_keys++;
+        if (k != TG_UI_CLICK) pointer_rest(ui);
+    }
     return k;
 }
 
 void tg_ui_key_sound(tg_ui *ui, int k) {
     if (ui->key_sounds && k >= TG_UI_UP && k <= TG_UI_BACK) {
-        struct sockaddr_un a = { .sun_family = AF_UNIX };
-        char path[TGC_PATH_MAX];
-        tgc_join(path, sizeof path, TG_PATH_RUN, TG_FILE_UI_SOUND_SOCKET);
-        int n = snprintf(a.sun_path, sizeof a.sun_path, "%s", path);
-        if (ui->sound_fd < 0) {
-            ui->sound_fd = socket(AF_UNIX, SOCK_DGRAM, 0);
-            if (ui->sound_fd >= 0 &&
-                (fcntl(ui->sound_fd, F_SETFD, FD_CLOEXEC) < 0 || fcntl(ui->sound_fd, F_SETFL, O_NONBLOCK) < 0)) {
-                int e = errno;
-                close(ui->sound_fd);
-                ui->sound_fd = -1;
-                errno = e;
-            }
-        }
-        unsigned char sound = 's';
-        int ok = n >= 0 && (size_t)n < sizeof a.sun_path && ui->sound_fd >= 0 &&
-                 sendto(ui->sound_fd, &sound, 1, 0, (struct sockaddr *)&a, sizeof a) == 1;
+        int ok = display_send(ui, 's');
         if (!ok && !ui->sound_warned) {
-            const char *why = n < 0 || (size_t)n >= sizeof a.sun_path ? "socket path too long" : strerror(errno);
+            const char *why = strerror(errno);
 #ifdef TG_HOST
             fprintf(stderr, "%s: button sounds unavailable: %s\n", ui->app, why);
 #else
@@ -795,12 +1057,24 @@ void tg_ui_key_sounds(tg_ui *ui) { ui->key_sounds = 1; }
 
 /* ---- open / close -------------------------------------------------------- */
 
-static tg_ui *open_common(const char *app, int popup, int x, int y, int w, int h) {
+static void first_frame(tg_ui *ui, tg_ui_draw draw, void *ctx) {
+    if (draw) { draw(ui, ctx); return; }
+    tg_ui_message(ui, "", NULL);
+    tg_ui_present(ui);
+}
+
+static tg_ui *open_common(const char *app, int popup, int x, int y, int w, int h, tg_ui_draw draw, void *ctx) {
     tg_ui *ui = calloc(1, sizeof *ui);
     if (!ui) return NULL;
     ui->pop_x = x; ui->pop_y = y; ui->pop_w = w; ui->pop_h = h;
     snprintf(ui->app, sizeof ui->app, "%s", app ? app : "ui");
     ui->lease_fd = ui->key_fd[0] = ui->key_fd[1] = ui->popup_fd = ui->popup_lock = ui->sound_fd = -1;
+#ifndef TG_HOST
+    for (int i = 0; i < UI_MOTION_DEVS; i++) ui->motion_fd[i] = -1;
+    ui->motion_watch = -1;
+    ui->motion = 1;
+    tgm_reset(&ui->touch);
+#endif
     pthread_mutex_init(&ui->mu, NULL);
     ui->opened_ms = tgc_mono_ms();
     signal(SIGTERM, on_stop);
@@ -812,6 +1086,7 @@ static tg_ui *open_common(const char *app, int popup, int x, int y, int w, int h
     if (fe && *fe) snprintf(fonts, sizeof fonts, "%s", fe);
     else tgc_join(fonts, sizeof fonts, tgc_current_dir(), TG_FILE_UI_FONTS);
     ui->px = calloc((size_t)TG_UI_W * TG_UI_H, 4);
+    ui->clip = (ui_box){ 0, 0, TG_UI_W, TG_UI_H };
     if (!ui->px || ui_fonts_load(ui, fonts) < 0) goto fail;
     tg_ui_load_palette(ui);   /* the theme in force, for programs that never poll the file */
     if (popup) {
@@ -819,14 +1094,14 @@ static tg_ui *open_common(const char *app, int popup, int x, int y, int w, int h
         int rc = popup_open(ui);
         if (rc == -2) goto fail;
         if (rc == 0) {
-            if (popup == 2) memset(ui->px, 0, (size_t)TG_UI_W * TG_UI_H * 4);   /* a bar: nothing yet */
-            else tg_ui_message(ui, "", NULL);
-            tg_ui_present(ui);
+            if (popup == 2) tg_ui_present(ui);   /* a bar: nothing yet */
+            else first_frame(ui, draw, ctx);
 #ifdef TG_HOST
             int ok = 1;
 #else
             int ok = 0;
-            for (int i = 0; i < 50 && !(ok = popup_shown()); i++) usleep(20000);
+            /* its answer is a file, and creating one has taken over 1 s with the storage busy (after an install) */
+            for (int i = 0; i < 1500 && !(ok = popup_shown()); i++) usleep(2000);
 #endif
             if (ok && keys_open(ui) == 0) {
                 ui_log(ui, 'I', "popup in front");
@@ -847,9 +1122,10 @@ static tg_ui *open_common(const char *app, int popup, int x, int y, int w, int h
 #endif
     if (screen_open(ui) < 0) goto fail;
     /* our first frame goes under the GUI before the GUI hides: no flash of the video plane */
-    tg_ui_message(ui, "", NULL);
-    tg_ui_present(ui);
-    if (lease_take(ui) < 0 || keys_open(ui) < 0) goto fail;
+    first_frame(ui, draw, ctx);
+    /* a drawn first frame is the content: without it there is nothing to show. The empty one may fail, the app
+     * draws its own next (Analog's channel list must open: it ends the search that was started for it) */
+    if ((draw && !ui->pushed) || lease_take(ui) < 0 || keys_open(ui) < 0) goto fail;
     ui_log(ui, 'I', "in front");
     ui->st_live = 1;
     ui_state_flush(ui);
@@ -865,6 +1141,10 @@ tg_ui *tg_ui_open_canvas(const char *app) {
     snprintf(ui->app, sizeof ui->app, "%s", app ? app : "ui");
     ui->canvas = 1;
     ui->lease_fd = ui->key_fd[0] = ui->key_fd[1] = ui->popup_fd = ui->popup_lock = ui->sound_fd = -1;
+#ifndef TG_HOST
+    for (int i = 0; i < UI_MOTION_DEVS; i++) ui->motion_fd[i] = -1;
+    ui->motion_watch = -1;
+#endif
     pthread_mutex_init(&ui->mu, NULL);
     ui->opened_ms = tgc_mono_ms();
     char fonts[TGC_PATH_MAX];
@@ -872,25 +1152,36 @@ tg_ui *tg_ui_open_canvas(const char *app) {
     if (fe && *fe) snprintf(fonts, sizeof fonts, "%s", fe);
     else tgc_join(fonts, sizeof fonts, tgc_current_dir(), TG_FILE_UI_FONTS);
     ui->px = calloc((size_t)TG_UI_W * TG_UI_H, 4);
+    ui->clip = (ui_box){ 0, 0, TG_UI_W, TG_UI_H };
     if (ui->px && ui_fonts_load(ui, fonts) == 0) return ui;
     tg_ui_close(ui);
     return NULL;
 }
 
-tg_ui *tg_ui_open(const char *app) { return open_common(app, 0, POP_X, POP_Y, POP_W, POP_H); }
-tg_ui *tg_ui_open_popup(const char *app) { return open_common(app, 1, POP_X, POP_Y, POP_W, POP_H); }
+tg_ui *tg_ui_open(const char *app) { return open_common(app, 0, POP_X, POP_Y, POP_W, POP_H, NULL, NULL); }
+tg_ui *tg_ui_open_popup(const char *app) { return tg_ui_open_popup_drawn(app, NULL, NULL); }
+tg_ui *tg_ui_open_popup_drawn(const char *app, tg_ui_draw draw, void *ctx) {
+    return open_common(app, 1, POP_X, POP_Y, POP_W, POP_H, draw, ctx);
+}
 
 tg_ui *tg_ui_open_popup_at(const char *app, int x, int y, int w, int h) {
     if (w <= 0 || h <= 0 || x < 0 || y < 0 || x > TG_UI_W - w || y > TG_UI_H - h) return NULL;
-    return open_common(app, 2, x, y, w, h);
+    return open_common(app, 2, x, y, w, h, NULL, NULL);
+}
+
+void tg_ui_hide(tg_ui *ui) {
+    if (!ui || !ui->popup) return;
+    popup_close(ui);
+    /* core.display drops its answer as it removes the card; bounded, should it be gone */
+    for (int i = 0; i < 250 && popup_shown(); i++) usleep(2000);
 }
 
 void tg_ui_close(tg_ui *ui) {
     if (!ui) return;
+    popup_close(ui);             /* before the buttons, which take long: the card is gone meanwhile */
     st_write(ui, 0);
-    if (ui->sound_fd >= 0) close(ui->sound_fd);
     keys_close(ui);
-    popup_close(ui);
+    if (ui->sound_fd >= 0) close(ui->sound_fd);
     lease_give(ui);              /* the GUI comes back on top first */
     screen_close(ui);
     ui_log(ui, 'I', "closed");

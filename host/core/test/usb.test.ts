@@ -3,8 +3,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { blackboxCommandFrame, DUML_PORTS, frame, makePkt } from "../src/duml.ts";
-import { device, firmware } from "../src/contract.ts";
-import { enableAdb, resolvePipes } from "../src/usb.ts";
+import { device, firmware, targetPlatform } from "../src/contract.ts";
+import { enableAdb, NoDeviceChosenError, resolvePipes, UnknownDeviceError, type UnknownDevice } from "../src/usb.ts";
 
 type If = { n: number; cls: [number, number, number]; eps: [number, "in" | "out"][] };
 function fakeDevice(ifs: If[]): USBDevice {
@@ -117,6 +117,7 @@ function fakeUsbSession(handshakeXml: string, n3: (cmd: string) => N3Answer = (c
   return { usb, dev, sent, state };
 }
 const N3_XML = '<dji><device id="zv300"><firmware formal="01.00.0900"/></device></dji>';
+const G3_XML = '<dji><device id="zv902" formal="01.00.1600"/></dji>';
 const ADB_COMMAND = firmware.platforms.zv300.blackbox.adb_command;
 const n3Commands = (sent: Uint8Array[]) => sent.filter((p) => p[9] === 0x19).map(n3Command);
 
@@ -137,8 +138,14 @@ test("enableAdb dispatches N3 blackbox 19/31 frame when handshake reports zv300"
   assert.equal(hex(enablePkts[1]), hex(blackboxCommandFrame(ADB_COMMAND, seq, firmware.platforms.zv300.blackbox)));
 });
 
-test("enableAdb keeps the G3 WMS 07/64 path unchanged for non-N3 handshakes", async () => {
+test("enableAdb stops before any traffic when confirmEnable declines", async () => {
   const { usb, dev, sent } = fakeUsbSession('<dji><device id="wm170" formal="01.00.1600"/></dji>');
+  await assert.rejects(enableAdb(usb, { log: () => {}, pick: async () => dev, confirmEnable: async () => false, confirmFirmware: async () => true }), /stopped before enabling ADB/);
+  assert.equal(sent.length, 0);
+});
+
+test("enableAdb keeps the G3 WMS 07/64 path unchanged for non-N3 handshakes", async () => {
+  const { usb, dev, sent } = fakeUsbSession(G3_XML);
   const r = await enableAdb(usb, {
     log: () => {},
     pick: async () => dev,
@@ -151,6 +158,93 @@ test("enableAdb keeps the G3 WMS 07/64 path unchanged for non-N3 handshakes", as
   assert.equal(enablePkts.length, 1);
   assert.equal(hex(enablePkts[0]), hex(makePkt(0x1b, 0x07, firmware.platforms.zv902.adb_cmd_id, [0x01], 0x40, 0x2711)));
 });
+
+test("enableAdb: only a closed device list counts as no choice", async () => {
+  const usb = (error: Error) => ({ async requestDevice() { throw error; } }) as unknown as USB;
+  const run = (error: Error) => enableAdb(usb(error), { log: () => {}, confirmFirmware: async () => true });
+  await assert.rejects(run(new DOMException("No device selected.", "NotFoundError")), NoDeviceChosenError);
+  const other = new DOMException("Must be handling a user gesture", "SecurityError");
+  await assert.rejects(run(other), (e) => e === other);
+});
+
+const UNKNOWN_XML = '<dji><device id="wm170" formal="01.00.1600"/></dji>';
+const NO_ID_XML = '<dji><device formal="01.00.1600"/></dji>';
+/** everything sent after the handshake, whose frames are all cmd_set 0 */
+const commands = (sent: Uint8Array[]) => sent.filter((p) => p[9] !== 0x00);
+
+for (const [what, xml, raw] of [["an unrecognized id", UNKNOWN_XML, "wm170"], ["no id", NO_ID_XML, undefined]] as const) {
+  for (const hook of ["declined", "missing"] as const) {
+    test(`enableAdb refuses a device with ${what}: confirmation ${hook}`, async () => {
+      const { usb, dev, sent, state } = fakeUsbSession(xml);
+      const asked: UnknownDevice[] = [], about: USBDevice[] = [];
+      let firmwareAsked = 0;
+      await assert.rejects(enableAdb(usb, {
+        log: () => {},
+        pick: async () => dev,
+        confirmFirmware: async () => { firmwareAsked++; return true; },
+        ...(hook === "declined" ? { confirmUnknownDevice: async (id: UnknownDevice, d: USBDevice) => { asked.push(id); about.push(d); return false; } } : {}),
+      }), (e) => e instanceof UnknownDeviceError && e.message.includes(raw ? `id "${raw}"` : "no id"));
+      assert.deepEqual(asked, hook === "declined" ? [{ raw, assumedPlatform: targetPlatform() }] : []);
+      assert.ok(about.every((d) => d === dev), "asked about the device it opened");
+      assert.equal(firmwareAsked, 0, "a firmware answer does not stand in for the device's");
+      assert.equal(commands(sent).length, 0, "no ADB command sent");
+      assert.equal(state.closed, 1);
+    });
+  }
+
+  // a build for the Goggles 3, whatever TG_PLATFORM says: the N3's target takes another route
+  test(`enableAdb goes on with ${what} once confirmed, as the target platform`, async () => {
+    const was = process.env.TG_PLATFORM;
+    process.env.TG_PLATFORM = "zv902";
+    try {
+      const { usb, dev, sent } = fakeUsbSession(xml);
+      const logs: string[] = [];
+      const r = await enableAdb(usb, {
+        log: (l) => logs.push(l),
+        pick: async () => dev,
+        confirmFirmware: async () => true,
+        confirmUnknownDevice: async () => true,
+      });
+      assert.equal(r.firmware.platform, "zv902");
+      assert.equal(r.cmdId, firmware.platforms.zv902.adb_cmd_id);
+      assert.deepEqual(commands(sent).map(hex), [hex(makePkt(0x1b, 0x07, firmware.platforms.zv902.adb_cmd_id, [0x01], 0x40, 0x2711))]);
+      assert.ok(logs.some((l) => l.includes(raw ? `id "${raw}"` : "no id") && l.includes("assuming zv902")), logs.join("\n"));
+    } finally {
+      if (was === undefined) delete process.env.TG_PLATFORM; else process.env.TG_PLATFORM = was;
+    }
+  });
+
+  test(`enableAdb closes the device when the question about ${what} fails`, async () => {
+    const { usb, dev, sent, state } = fakeUsbSession(xml);
+    const broken = new Error("the dialog went away");
+    await assert.rejects(enableAdb(usb, {
+      log: () => {},
+      pick: async () => dev,
+      confirmFirmware: async () => true,
+      confirmUnknownDevice: async () => { throw broken; },
+    }), (e) => e === broken);
+    assert.equal(commands(sent).length, 0, "no ADB command sent");
+    assert.equal(state.closed, 1);
+  });
+}
+
+for (const [platform, xml] of [["zv902", G3_XML], ["zv300", N3_XML]] as const) {
+  test(`enableAdb never asks about a recognized device (${platform})`, async () => {
+    const { usb, dev, sent } = fakeUsbSession(xml);
+    const logs: string[] = [];
+    let asked = 0;
+    const r = await enableAdb(usb, {
+      log: (l) => logs.push(l),
+      pick: async () => dev,
+      confirmFirmware: async () => true,
+      confirmUnknownDevice: async () => { asked++; return false; },
+    });
+    assert.equal(asked, 0);
+    assert.equal(r.firmware.platform, platform);
+    assert.ok(commands(sent).length > 0);
+    assert.ok(!logs.some((l) => l.includes("unrecognized")), logs.join("\n"));
+  });
+}
 
 test("enableAdb on the N3 reports a command that did not run, and closes the device", async () => {
   const enable = (answer: N3Answer) => {

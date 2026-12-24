@@ -26,6 +26,8 @@ export interface ForgeRelease {
 export interface Forge {
   release(path: string, tag?: string): Promise<ForgeRelease>;
   stars(path: string): Promise<number>;
+  /** whether anyone can see the repository: asked without the proxy's credentials */
+  isPublic(path: string): Promise<boolean>;
   /** bundles with GitHub's attestation id when it can be told (from the bundle URL) */
   attestations(path: string, sha256: string): Promise<{ bundle: unknown; githubId?: number }[]>;
   /** the same for the attestations a GitHub user (any of their repositories) published for the digest */
@@ -143,6 +145,12 @@ export function makeForge(ctx: ForgeContext): Forge {
       const n = starsOf(await json(`${api}/repos/${path}`));
       if (n === undefined) throw new ProxyError(502, "invalid star count");
       return n;
+    },
+    async isPublic(path) {
+      const res = await get(`${api}/repos/${path}`, "application/json", JSON_LIMIT, 502, false);
+      if (res.status !== 200) return false;
+      try { const body: unknown = JSON.parse(new TextDecoder().decode(res.body)); return record(body) && body.private !== true; }
+      catch { return false; }
     },
     attestations: (path, sha256) => attestationsAt(`${api}/repos/${path}/attestations/sha256:${sha256}?per_page=100`),
     userAttestations: (user, sha256) => attestationsAt(`${api}/users/${encodeURIComponent(user)}/attestations/sha256:${sha256}?per_page=100`),

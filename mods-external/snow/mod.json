@@ -4,7 +4,7 @@
   "sdk": "^1.0.0",
   "id": "snow",
   "name": "Snow",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "summary": "30 fps Snow, Xmas, Rain & Confetti overlay for DJI Goggles 3 with zero-flicker drifts, menu scroll avalanches, and IMU head-tracking.",
   "description": "Draws a lightweight 30 fps Snow, Xmas, Rain, or Confetti overlay over the DJI Goggles 3 UI via zero-flicker two-layer direct scanout front-buffer patching with 0 Embedded Wizard redraws, 100% joystick passthrough, and 0 eMMC flash writes. Snowdrifts accumulate, gently melt over time, slide smoothly with menu navigation in both tinkerglass and stock DJI menus, and avalanche when windows close, menus flick rapidly, or you shake your head with optional core.hub IMU head-tracking.",
   "authors": ["kalabayevaltair"],

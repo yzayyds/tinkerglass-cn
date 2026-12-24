@@ -164,6 +164,30 @@ test("installed versions stay selected, can be removed, and untrusted variants s
   assert.equal(catalogChoices([untrusted], installed, false, "zv902", "1.0.1600").length, 0);
   assert.equal(catalogChoices([untrusted], installed, true, "zv902", "1.0.1600").length, 1);
   assert.equal(catalogChoices([{ ...old, yanked: "unsafe" }], installed, false, "zv902", "2.0.0").length, 1);
+  const alphaRelease = { ...newer, manifest: manifest("alpha", "1.1.0", { maturity: "alpha" }), trusted: true };
+  assert.equal(catalogChoices([alphaRelease], [], false, "zv902", "1.0.1600").length, 1);
+  assert.equal(catalogChoices([alphaRelease], [], false, "zv902", "1.0.1600", false, undefined, false).length, 0);
+  assert.equal(catalogChoices([{ ...alphaRelease, ...old, manifest: alphaRelease.manifest }], installed, false, "zv902", "1.0.1600", false, undefined, false).length, 1, "an installed alpha release stays listed");
+});
+
+test("without Developer mode, a mod installed as alpha still gets its alpha updates", () => {
+  const source = modSource("https://github.com/tinkerglass-org/example");
+  const release = (version: string, maturity: string, repo = source) => {
+    const item = manifest("alpha", version, { maturity });
+    return { source: repo, id: "alpha", name: "Alpha", summary: item.summary, tag: `v${version}`, version, manifest: item,
+      sha256: version[0].repeat(64), downloads: 0, stars: null, attestations: 1, trusted: true };
+  };
+  const installedAs = (maturity: string): InstalledMods["mods"][number] => ({ id: "alpha", version: "1.0.0", release: {
+    identity: { schema: 1, source: source.url, tag: "v1.0.0", sha256: "1".repeat(64), releaseId: 1, assetId: 2 },
+    manifest: manifest("alpha", "1.0.0", { maturity }), files: [],
+  } });
+  const update = release("2.0.0", "alpha");
+  const elsewhere = release("3.0.0", "alpha", modSource("https://github.com/other/example"));
+  const listed = (installed: InstalledMods["mods"][number]) =>
+    catalogChoices([update, elsewhere], [installed], false, "zv902", "1.0.1600", false, undefined, false);
+  assert.deepEqual(listed(installedAs("alpha")), [update], "only from the installed repository");
+  assert.deepEqual(availableUpdates(installedAs("alpha"), listed(installedAs("alpha"))), [update]);
+  assert.deepEqual(listed(installedAs("stable")), [], "a stable install is not offered an alpha");
 });
 
 test("available updates use the newest compatible non-yanked release from the installed source", () => {

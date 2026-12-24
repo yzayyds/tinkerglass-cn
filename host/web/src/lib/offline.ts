@@ -41,8 +41,12 @@ export const SKIP_WAITING = "skip-waiting";
 /** SvelteKit's version file (`updated.check()`): from the cache, it always names the running build */
 const VERSION_FILE = "_app/version.json";
 
+/** Old localized builds are fetched on demand: precaching them would make every visit download ~20 MB. */
+export const ON_DEMAND_PREFIX = "localized-archive/";
+
 /** Everything precached, as paths relative to the base path. */
-export const precachePaths = (b: Build) => [...new Set([...b.prerendered, VERSION_FILE, ...b.assets, ...b.immutable, "fallback.html"])];
+export const precachePaths = (b: Build) => [...new Set([...b.prerendered, VERSION_FILE, ...b.assets, ...b.immutable, "fallback.html"])]
+  .filter((path) => !path.startsWith(ON_DEMAND_PREFIX));
 
 /** Cache names carry the base path: other sites under the same origin (GitHub project pages) keep theirs. */
 export const cacheName = (base: URL, version: string) => `tinkerglass ${base.pathname} ${version}`;

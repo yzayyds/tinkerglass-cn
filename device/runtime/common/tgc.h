@@ -67,6 +67,15 @@ int tgc_session_running(void);
  * app. 0 when asked; -1 with ESRCH when no session runs (only it may set sys.powerctl). */
 int tgc_power_request(int off);
 
+/* The last complete report in DJI's log (paths.blackbox_log) that contains `key`, from `key` to the end of
+ * its line; looks at most 1 MiB back. 1 when found. The session and the ADB shell may read the log. */
+int tgc_dji_report(const char *key, char *out, size_t n);
+
+/* The goggles' own battery, from the pack MCU's last complete report that dji_sys logs about every two
+ * seconds (paths.blackbox_log): charge in %, charging, temperature in tenths of a degree C. 0: no report;
+ * 1: a report without a temperature (*temp_c10 0); 2: with one. */
+int tgc_battery(int *soc, int *charging, int *temp_c10);
+
 int64_t tgc_now_ms(void);        /* wall clock */
 int64_t tgc_mono_ms(void);       /* monotonic, includes suspend */
 void tgc_sleep_ms(int ms);

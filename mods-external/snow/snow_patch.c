@@ -100,8 +100,17 @@ static inline void drift_set_px(snow_patch_state *st, uint32_t off, uint32_t src
     st->fb[off] = cur;
 }
 
+static inline int px_excluded(const snow_patch_state *st, int x, int y) {
+    for (uint8_t i = 0; i < st->excl_count; i++) {
+        const snow_excl_rect *r = &st->excl[i];
+        if (x >= r->x0 && x < r->x1 && y >= r->y0 && y < r->y1) return 1;
+    }
+    return 0;
+}
+
 static inline void dyn_stamp_px(snow_patch_state *st, int x, int y, uint32_t src) {
     if (x < 0 || y < 0 || x >= st->w || y >= st->h) return;
+    if (px_excluded(st, x, y)) return;
     if (st->dyn_count >= SNOW_DYN_MAX_PX) return;
     uint32_t off = (uint32_t)y * (uint32_t)st->stride + (uint32_t)x;
     uint32_t orig = st->fb[off];
@@ -114,6 +123,32 @@ static inline void dyn_stamp_px(snow_patch_state *st, int x, int y, uint32_t src
 void snow_patch_init(snow_patch_state *st) {
     if (!st) return;
     memset(st, 0, sizeof *st);
+}
+
+static uint32_t hash_exclusions(const snow_excl_rect *rects, uint8_t count) {
+    uint32_t h = 2166136261u;
+    h = (h ^ count) * 16777619u;
+    for (uint8_t i = 0; i < count; i++) {
+        h = (h ^ (uint16_t)rects[i].x0) * 16777619u;
+        h = (h ^ (uint16_t)rects[i].y0) * 16777619u;
+        h = (h ^ (uint16_t)rects[i].x1) * 16777619u;
+        h = (h ^ (uint16_t)rects[i].y1) * 16777619u;
+    }
+    return h ? h : 1u;
+}
+
+void snow_patch_set_exclusions(snow_patch_state *st, const snow_excl_rect *rects, int count) {
+    if (!st) return;
+    uint8_t n = 0;
+    if (rects && count > 0) {
+        for (int i = 0; i < count && n < SNOW_MAX_EXCL; i++) {
+            if (rects[i].x1 > rects[i].x0 && rects[i].y1 > rects[i].y0) {
+                st->excl[n++] = rects[i];
+            }
+        }
+    }
+    st->excl_count = n;
+    st->excl_hash = (n == 0u) ? 0u : hash_exclusions(st->excl, n);
 }
 
 static void restore_dyn_only(snow_patch_state *st) {
@@ -206,9 +241,10 @@ static void sync_drifts(snow_patch_state *st, const snow_sim *sim) {
                     else if (base_py - py < 2 && h_px >= 4) c = col_base;
                     else c = col_body;
 
-                    uint32_t off0 = row_off + (uint32_t)(gx * SNOW_GRID_SCALE);
-                    drift_set_px(st, off0, c, gen);
-                    drift_set_px(st, off0 + 1u, c, gen);
+                    int px0 = gx * SNOW_GRID_SCALE;
+                    uint32_t off0 = row_off + (uint32_t)px0;
+                    if (!px_excluded(st, px0, py)) drift_set_px(st, off0, c, gen);
+                    if (!px_excluded(st, px0 + 1, py)) drift_set_px(st, off0 + 1u, c, gen);
                 }
             }
         }
@@ -257,7 +293,7 @@ static void stamp_sprite(snow_patch_state *st, uint8_t sprite, int cx, int cy) {
                 if (idx == 0) continue;
                 uint32_t c = SNOW_SPRITE_PAL[idx];
                 int px = x0 + sx * 2;
-                if (px >= 0 && px < w) {
+                if (px >= 0 && px < w && !px_excluded(st, px, py)) {
                     if (count >= SNOW_DYN_MAX_PX) { st->dyn_count = count; return; }
                     uint32_t off = row_off + (uint32_t)px;
                     uint32_t orig = fb[off];
@@ -266,7 +302,7 @@ static void stamp_sprite(snow_patch_state *st, uint8_t sprite, int cx, int cy) {
                     count++;
                     fb[off] = blend_over(orig, c);
                 }
-                if (px + 1 >= 0 && px + 1 < w) {
+                if (px + 1 >= 0 && px + 1 < w && !px_excluded(st, px + 1, py)) {
                     if (count >= SNOW_DYN_MAX_PX) { st->dyn_count = count; return; }
                     uint32_t off = row_off + (uint32_t)(px + 1);
                     uint32_t orig = fb[off];
@@ -420,7 +456,7 @@ static void stamp_particle(snow_patch_state *st, const snow_flake *f, uint8_t th
             int d2 = dx * dx + dy2;
             if (d2 > r2) continue;
             int px = cx + dx;
-            if (px < 0 || px >= w) continue;
+            if (px < 0 || px >= w || px_excluded(st, px, py)) continue;
             if (count >= SNOW_DYN_MAX_PX) { st->dyn_count = count; return; }
             uint32_t off = row_off + (uint32_t)px;
             uint32_t orig = fb[off];
@@ -453,7 +489,7 @@ uint32_t snow_patch_stamp(snow_patch_state *st, const snow_sim *sim,
         /* Same front buffer: ONLY restore dynamic moving particles!
          * Persistent drifts stay untouched on fb (zero scanout flicker!). */
         restore_dyn_only(st);
-        if (st->last_drift_epoch != sim->drift_epoch) {
+        if (st->last_drift_epoch != sim->drift_epoch || st->last_excl_hash != st->excl_hash) {
             need_drift_sync = 1;
         }
     }
@@ -461,6 +497,7 @@ uint32_t snow_patch_stamp(snow_patch_state *st, const snow_sim *sim,
     if (need_drift_sync) {
         sync_drifts(st, sim);
         st->last_drift_epoch = sim->drift_epoch;
+        st->last_excl_hash = st->excl_hash;
     }
 
     uint8_t theme = sim->cfg.theme;
